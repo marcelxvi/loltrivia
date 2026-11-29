@@ -6,7 +6,7 @@ services:
     image: loltrivia:latest
     container_name: loltrivia
     ports:
-      - "${PORT:-8080}:80"
+      - "${PORT:-8080}:8080"
     restart: unless-stopped
 
   loltrivia-dev:

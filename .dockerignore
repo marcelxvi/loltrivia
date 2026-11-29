@@ -11,3 +11,6 @@ src/data/generated
 Dockerfile
 docker-compose.yml
 .dockerignore
+.gcloudignore
+cloudbuild.yaml
+README.md
