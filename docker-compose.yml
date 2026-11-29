@@ -1,0 +1,23 @@
+services:
+  loltrivia:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: loltrivia:latest
+    container_name: loltrivia
+    ports:
+      - "${PORT:-8080}:80"
+    restart: unless-stopped
+
+  loltrivia-dev:
+    image: node:22-alpine
+    profiles: ["dev"]
+    working_dir: /app
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0 --port 5173"
+    ports:
+      - "5173:5173"
+    volumes:
+      - .:/app
+      - /app/node_modules
+    environment:
+      - CHOKIDAR_USEPOLLING=true

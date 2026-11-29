@@ -1,0 +1,115 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Cinzel", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-hextech-bg: #010a13;
+  --color-hextech-navy: #091428;
+  --color-hextech-slate: #0a1428;
+  --color-hextech-gold: #c89b3c;
+  --color-hextech-gold-light: #f0e6d2;
+  --color-hextech-gold-dark: #785a28;
+  --color-hextech-cyan: #0ac8b9;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    background-color: #010a13;
+    font-family: var(--font-sans);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes badge-pulse-correct {
+  0% {
+    transform: scale(0.82);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+  }
+  50% {
+    transform: scale(1.12);
+    box-shadow: 0 0 0 22px rgba(16, 185, 129, 0);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+@keyframes badge-shake-wrong {
+  0%,
+  100% {
+    transform: translateX(0) scale(1);
+  }
+  18% {
+    transform: translateX(-7px) scale(1.05);
+  }
+  36% {
+    transform: translateX(7px) scale(1.05);
+  }
+  54% {
+    transform: translateX(-5px);
+  }
+  72% {
+    transform: translateX(5px);
+  }
+}
+
+@keyframes ken-burns {
+  0% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1.1);
+  }
+}
+
+.animate-pop-in {
+  animation: pop-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-badge-correct {
+  animation: badge-pulse-correct 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-badge-wrong {
+  animation: badge-shake-wrong 0.48s ease-in-out forwards;
+}
+
+.animate-ken-burns {
+  transform-origin: 50% 30%;
+  animation: ken-burns 22s ease-in-out infinite alternate;
+}
+
+/* Subtle custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(9, 20, 40, 0.6);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(200, 155, 60, 0.35);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(200, 155, 60, 0.6);
+}
