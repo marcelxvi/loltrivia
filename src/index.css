@@ -14,13 +14,37 @@
 }
 
 @layer base {
+  :root {
+    --cursor-hextech-default: url("./assets/cursors/hextech-default.svg") 2 2, auto;
+    --cursor-hextech-pointer: url("./assets/cursors/hextech-pointer.svg") 2 2, pointer;
+  }
+
   html,
   body,
   #root {
     min-height: 100%;
     background-color: #010a13;
     font-family: var(--font-sans);
+    cursor: var(--cursor-hextech-default);
   }
+}
+
+a,
+a *,
+button:not(:disabled),
+button:not(:disabled) *,
+[role="button"],
+[role="button"] *,
+summary,
+select,
+label[for],
+input[type="button"],
+input[type="submit"],
+input[type="checkbox"],
+input[type="radio"],
+.cursor-pointer,
+.cursor-pointer * {
+  cursor: var(--cursor-hextech-pointer);
 }
 
 .tabular-nums {
