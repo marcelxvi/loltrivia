@@ -1,5 +1,4 @@
 import championsRaw from '../data/champions.json';
-import skinsRaw from '../data/skins.json';
 import type {
   CategoryId,
   CategoryMeta,
@@ -9,7 +8,6 @@ import type {
 } from '../types/game';
 
 const champions = championsRaw as ChampionRecord[];
-const skins = skinsRaw as SkinRecord[];
 
 const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
   month: 'short',
@@ -57,73 +55,158 @@ function capitalizeTitle(title: string): string {
     .join(' ');
 }
 
-const pools: Record<CategoryId, TriviaItem[]> = {
-  'champ-release': champions
-    .filter((c) => isValidIsoDate(c.releaseDate))
-    .map((c) => ({
-      id: `champ-release:${c.id}`,
+interface RawPoolEntry {
+  id: string;
+  champId: string;
+  value: number;
+  build: () => TriviaItem;
+}
+
+const poolCache = new Map<CategoryId, RawPoolEntry[]>();
+let skinsPromise: Promise<SkinRecord[]> | null = null;
+
+function loadSkins(): Promise<SkinRecord[]> {
+  if (!skinsPromise) {
+    skinsPromise = import('../data/skins.json').then((mod) => mod.default as SkinRecord[]);
+  }
+  return skinsPromise;
+}
+
+/**
+ * Triggers a background preload of the skins dataset without blocking initial render.
+ */
+export function prefetchSkinsData(): void {
+  void loadSkins();
+}
+
+function buildChampionPool(id: 'champ-release' | 'winrate' | 'banrate'): RawPoolEntry[] {
+  if (id === 'champ-release') {
+    return champions
+      .filter((c) => isValidIsoDate(c.releaseDate))
+      .map((c) => {
+        const value = Date.parse(`${c.releaseDate}T00:00:00Z`);
+        return {
+          id: `champ-release:${c.id}`,
+          champId: c.id,
+          value,
+          build: () => ({
+            id: `champ-release:${c.id}`,
+            champId: c.id,
+            skinNum: 0,
+            title: c.name,
+            subtitle: capitalizeTitle(c.title),
+            badge: c.role,
+            value,
+            displayValue: formatIsoDate(c.releaseDate),
+            revealNote: `Released ${c.releaseDate.slice(0, 4)}`,
+          }),
+        };
+      });
+  }
+
+  if (id === 'winrate') {
+    return champions.map((c) => ({
+      id: `winrate:${c.id}`,
+      champId: c.id,
+      value: c.winRate,
+      build: () => ({
+        id: `winrate:${c.id}`,
+        champId: c.id,
+        skinNum: 0,
+        title: c.name,
+        subtitle: `${c.role} · Patch 16.23`,
+        badge: c.role,
+        value: c.winRate,
+        displayValue: `${c.winRate.toFixed(1)}%`,
+        revealNote: 'Emerald+ Solo Queue',
+      }),
+    }));
+  }
+
+  return champions.map((c) => ({
+    id: `banrate:${c.id}`,
+    champId: c.id,
+    value: c.peakBanRate,
+    build: () => ({
+      id: `banrate:${c.id}`,
       champId: c.id,
       skinNum: 0,
       title: c.name,
       subtitle: capitalizeTitle(c.title),
       badge: c.role,
-      value: Date.parse(`${c.releaseDate}T00:00:00Z`),
-      displayValue: formatIsoDate(c.releaseDate),
-      revealNote: `Released ${c.releaseDate.slice(0, 4)}`,
-    })),
+      value: c.peakBanRate,
+      displayValue: `${c.peakBanRate.toFixed(1)}%`,
+      revealNote: `Peak · ${c.banEra}`,
+    }),
+  }));
+}
 
-  'skin-release': skins
-    .filter((s): s is SkinRecord & { releaseDate: string } => isValidIsoDate(s.releaseDate))
-    .map((s) => ({
-      id: `skin-release:${s.id}`,
-      champId: s.champId,
-      skinNum: s.skinNum,
-      title: s.name,
-      subtitle: s.champName,
-      badge: s.set ?? undefined,
-      value: Date.parse(`${s.releaseDate}T00:00:00Z`),
-      displayValue: formatIsoDate(s.releaseDate),
-      revealNote: s.cost ? `${s.cost.toLocaleString('en-US')} RP` : undefined,
-    })),
+async function buildSkinPool(id: 'skin-release' | 'skin-cost'): Promise<RawPoolEntry[]> {
+  const skins = await loadSkins();
 
-  'skin-cost': skins
+  if (id === 'skin-release') {
+    return skins
+      .filter((s): s is SkinRecord & { releaseDate: string } => isValidIsoDate(s.releaseDate))
+      .map((s) => {
+        const value = Date.parse(`${s.releaseDate}T00:00:00Z`);
+        return {
+          id: `skin-release:${s.id}`,
+          champId: s.champId,
+          value,
+          build: () => ({
+            id: `skin-release:${s.id}`,
+            champId: s.champId,
+            skinNum: s.skinNum,
+            title: s.name,
+            subtitle: s.champName,
+            badge: s.set ?? undefined,
+            value,
+            displayValue: formatIsoDate(s.releaseDate),
+            revealNote: s.cost ? `${s.cost.toLocaleString('en-US')} RP` : undefined,
+          }),
+        };
+      });
+  }
+
+  return skins
     .filter((s): s is SkinRecord & { cost: number } => typeof s.cost === 'number' && s.cost > 0)
     .map((s) => ({
       id: `skin-cost:${s.id}`,
       champId: s.champId,
-      skinNum: s.skinNum,
-      title: s.name,
-      subtitle: s.champName,
-      badge: s.set ?? undefined,
       value: s.cost,
-      displayValue: `${s.cost.toLocaleString('en-US')} RP`,
-      revealNote: getRpTierLabel(s.cost),
-    })),
+      build: () => ({
+        id: `skin-cost:${s.id}`,
+        champId: s.champId,
+        skinNum: s.skinNum,
+        title: s.name,
+        subtitle: s.champName,
+        badge: s.set ?? undefined,
+        value: s.cost,
+        displayValue: `${s.cost.toLocaleString('en-US')} RP`,
+        revealNote: getRpTierLabel(s.cost),
+      }),
+    }));
+}
 
-  winrate: champions.map((c) => ({
-    id: `winrate:${c.id}`,
-    champId: c.id,
-    skinNum: 0,
-    title: c.name,
-    subtitle: `${c.role} · Patch 16.23`,
-    badge: c.role,
-    value: c.winRate,
-    displayValue: `${c.winRate.toFixed(1)}%`,
-    revealNote: 'Emerald+ Solo Queue',
-  })),
+export function getCachedCategoryPool(id: CategoryId): RawPoolEntry[] | null {
+  const cached = poolCache.get(id);
+  if (cached) return cached;
+  if (id === 'champ-release' || id === 'winrate' || id === 'banrate') {
+    const built = buildChampionPool(id);
+    poolCache.set(id, built);
+    return built;
+  }
+  return null;
+}
 
-  banrate: champions.map((c) => ({
-    id: `banrate:${c.id}`,
-    champId: c.id,
-    skinNum: 0,
-    title: c.name,
-    subtitle: capitalizeTitle(c.title),
-    badge: c.role,
-    value: c.peakBanRate,
-    displayValue: `${c.peakBanRate.toFixed(1)}%`,
-    revealNote: `Peak · ${c.banEra}`,
-  })),
-};
+export async function ensureCategoryPool(id: CategoryId): Promise<RawPoolEntry[]> {
+  const cached = getCachedCategoryPool(id);
+  if (cached) return cached;
+
+  const built = await buildSkinPool(id as 'skin-release' | 'skin-cost');
+  poolCache.set(id, built);
+  return built;
+}
 
 export const CATEGORIES: CategoryMeta[] = [
   {
@@ -131,10 +214,11 @@ export const CATEGORIES: CategoryMeta[] = [
     name: 'Champion Release Dates',
     shortName: 'Champ Release',
     tagline: 'Test your Runeterra timeline',
-    description: 'Guess whether the next champion joined the Rift earlier or later across 17+ years of League.',
+    description:
+      'Guess whether the next champion joined the Rift earlier or later across 17+ years of League.',
     accentFrom: '#C89B3C',
     accentTo: '#F0E6D2',
-    badgeText: `${pools['champ-release'].length} Champions`,
+    badgeText: `${champions.length} Champions`,
     heroChampId: 'Jinx',
     heroSkinNum: 0,
     promptPrefix: 'was released',
@@ -143,7 +227,7 @@ export const CATEGORIES: CategoryMeta[] = [
     higherSublabel: 'Later Date',
     lowerSublabel: 'Earlier Date',
     statLabel: 'Release Date',
-    poolSize: pools['champ-release'].length,
+    poolSize: champions.length,
     formatAnimatedValue: (val) => formatDateFromMs(val),
   },
   {
@@ -151,10 +235,11 @@ export const CATEGORIES: CategoryMeta[] = [
     name: 'Skin Release Dates',
     shortName: 'Skin Release',
     tagline: 'From OG recolors to modern mythics',
-    description: 'Compare splash arts from over 1,800 official skins and guess which skin dropped later.',
+    description:
+      'Compare splash arts from over 1,800 official skins and guess which skin dropped later.',
     accentFrom: '#0AC8B9',
     accentTo: '#38BDF8',
-    badgeText: `${pools['skin-release'].length.toLocaleString('en-US')} Skins`,
+    badgeText: '1,822 Skins',
     heroChampId: 'Ahri',
     heroSkinNum: 15,
     promptPrefix: 'was released',
@@ -163,7 +248,7 @@ export const CATEGORIES: CategoryMeta[] = [
     higherSublabel: 'Later Date',
     lowerSublabel: 'Earlier Date',
     statLabel: 'Skin Release',
-    poolSize: pools['skin-release'].length,
+    poolSize: 1822,
     formatAnimatedValue: (val) => formatDateFromMs(val),
   },
   {
@@ -171,10 +256,11 @@ export const CATEGORIES: CategoryMeta[] = [
     name: 'Skin Cost (RP)',
     shortName: 'Skin Cost',
     tagline: 'Know your Riot Points pricing',
-    description: 'From 390 RP classics to 3,250 RP Ultimates — judge whether the next skin costs more or less.',
+    description:
+      'From 390 RP classics to 3,250 RP Ultimates — judge whether the next skin costs more or less.',
     accentFrom: '#F59E0B',
     accentTo: '#FBBF24',
-    badgeText: `${pools['skin-cost'].length.toLocaleString('en-US')} Skins`,
+    badgeText: '1,620 Skins',
     heroChampId: 'Lux',
     heroSkinNum: 7,
     promptPrefix: 'costs',
@@ -183,7 +269,7 @@ export const CATEGORIES: CategoryMeta[] = [
     higherSublabel: 'More RP',
     lowerSublabel: 'Less RP',
     statLabel: 'Store Price',
-    poolSize: pools['skin-cost'].length,
+    poolSize: 1620,
     formatAnimatedValue: (val) => `${Math.round(val).toLocaleString('en-US')} RP`,
   },
   {
@@ -191,7 +277,8 @@ export const CATEGORIES: CategoryMeta[] = [
     name: 'Champion Winrate',
     shortName: 'Patch 16.23 WR',
     tagline: 'Current Patch 16.23 Solo Queue',
-    description: 'Who is dominating Emerald+ Solo Queue right now and who is stuck in pro-play jail?',
+    description:
+      'Who is dominating Emerald+ Solo Queue right now and who is stuck in pro-play jail?',
     accentFrom: '#10B981',
     accentTo: '#34D399',
     badgeText: 'Patch 16.23',
@@ -203,7 +290,7 @@ export const CATEGORIES: CategoryMeta[] = [
     higherSublabel: 'Winrate',
     lowerSublabel: 'Winrate',
     statLabel: 'Patch 16.23 Winrate',
-    poolSize: pools.winrate.length,
+    poolSize: champions.length,
     formatAnimatedValue: (val) => `${val.toFixed(1)}%`,
   },
   {
@@ -211,7 +298,8 @@ export const CATEGORIES: CategoryMeta[] = [
     name: 'All-Time Ban Rate',
     shortName: 'All-Time Bans',
     tagline: 'Infamous terrors of Solo Queue',
-    description: 'Compare historical all-time peak solo-queue ban rates — from Kassadin S3 to modern menaces.',
+    description:
+      'Compare historical all-time peak solo-queue ban rates — from Kassadin S3 to modern menaces.',
     accentFrom: '#EF4444',
     accentTo: '#F97316',
     badgeText: 'All-Time Peak',
@@ -223,10 +311,14 @@ export const CATEGORIES: CategoryMeta[] = [
     higherSublabel: 'Peak Ban Rate',
     lowerSublabel: 'Peak Ban Rate',
     statLabel: 'All-Time Peak Ban Rate',
-    poolSize: pools.banrate.length,
+    poolSize: champions.length,
     formatAnimatedValue: (val) => `${val.toFixed(1)}%`,
   },
 ];
+
+export function isCategoryId(value: string): value is CategoryId {
+  return CATEGORIES.some((c) => c.id === value);
+}
 
 export function getCategoryMeta(id: CategoryId): CategoryMeta {
   const found = CATEGORIES.find((c) => c.id === id);
@@ -236,10 +328,6 @@ export function getCategoryMeta(id: CategoryId): CategoryMeta {
   return found;
 }
 
-export function getCategoryPool(id: CategoryId): TriviaItem[] {
-  return pools[id];
-}
-
 function pickRandom<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
@@ -247,8 +335,8 @@ function pickRandom<T>(arr: T[]): T {
 /**
  * Tier-balanced picker for Skin Cost so 1350 RP skins don't dominate every turn.
  */
-function pickBalancedSkinCost(candidates: TriviaItem[]): TriviaItem {
-  const buckets = new Map<number, TriviaItem[]>();
+function pickBalancedSkinCost(candidates: RawPoolEntry[]): RawPoolEntry {
+  const buckets = new Map<number, RawPoolEntry[]>();
   for (const item of candidates) {
     const bucketKey = item.value <= 520 ? 520 : item.value >= 2775 ? 3250 : item.value;
     const list = buckets.get(bucketKey);
@@ -261,20 +349,18 @@ function pickBalancedSkinCost(candidates: TriviaItem[]): TriviaItem {
 }
 
 /**
- * Picks an initial item for a category.
+ * Picks an initial item from a loaded pool.
  */
-export function pickInitialItem(categoryId: CategoryId): TriviaItem {
-  const pool = getCategoryPool(categoryId);
+export function pickInitialItem(categoryId: CategoryId, pool: RawPoolEntry[]): TriviaItem {
   if (categoryId === 'skin-cost') {
-    // Start with a mid-tier skin (750, 975, 1350, or 1820) so the first turn isn't trivially extreme
     const midPool = pool.filter((item) => item.value >= 750 && item.value <= 1820);
-    return pickBalancedSkinCost(midPool.length > 0 ? midPool : pool);
+    return pickBalancedSkinCost(midPool.length > 0 ? midPool : pool).build();
   }
-  return pickRandom(pool);
+  return pickRandom(pool).build();
 }
 
 /**
- * Picks a fair, engaging next challenger item:
+ * Picks a fair, engaging next challenger item from a loaded pool:
  * - Never repeats items already seen in the current run (until pool resets)
  * - Guarantees a strictly different target value (no ambiguous ties)
  * - Avoids back-to-back skins of the same champion
@@ -282,11 +368,10 @@ export function pickInitialItem(categoryId: CategoryId): TriviaItem {
  */
 export function pickNextChallenger(
   categoryId: CategoryId,
+  pool: RawPoolEntry[],
   current: TriviaItem,
   usedIds: Set<string>
 ): TriviaItem {
-  const pool = getCategoryPool(categoryId);
-
   let candidates = pool.filter(
     (item) =>
       !usedIds.has(item.id) &&
@@ -301,12 +386,14 @@ export function pickNextChallenger(
   }
 
   if (candidates.length === 0) {
-    return pickRandom(pool);
+    return pickRandom(pool).build();
   }
 
   if (categoryId === 'skin-cost') {
-    return pickBalancedSkinCost(candidates);
+    return pickBalancedSkinCost(candidates).build();
   }
 
-  return pickRandom(candidates);
+  return pickRandom(candidates).build();
 }
+
+export type CategoryPool = RawPoolEntry[];

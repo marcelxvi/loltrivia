@@ -11,7 +11,7 @@ import {
   VolumeX,
   ArrowUpRight,
 } from 'lucide-react';
-import { CATEGORIES } from '../lib/categories';
+import { CATEGORIES, prefetchSkinsData } from '../lib/categories';
 import { DDRAGON_VERSION, DRAGONTAIL_TARBALL_URL } from '../lib/ddragon';
 import { getRankForScore } from '../lib/ranks';
 import type { HighScoreMap } from '../lib/storage';
@@ -50,24 +50,13 @@ export function CategoryHub({
   };
 
   return (
-    <div className="relative min-h-dvh w-full overflow-x-hidden bg-[#010A13] text-[#F0E6D2]">
-      {/* Subtle atmospheric ambient glow */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 overflow-hidden"
-      >
-        <div className="absolute -top-48 left-1/2 h-[540px] w-[960px] -translate-x-1/2 rounded-full bg-[#0AC8B9]/[0.07] blur-[140px]" />
-        <div className="absolute bottom-[-220px] right-[-120px] h-[520px] w-[520px] rounded-full bg-[#C89B3C]/[0.07] blur-[150px]" />
-        <div
-          className="absolute inset-0 opacity-[0.035]"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle at 1px 1px, #F0E6D2 1px, transparent 0)',
-            backgroundSize: '36px 36px',
-          }}
-        />
-      </div>
-
+    <div
+      className="relative min-h-dvh w-full overflow-x-hidden bg-[#010A13] text-[#F0E6D2]"
+      style={{
+        backgroundImage:
+          'radial-gradient(ellipse 80% 45% at 50% 0%, rgba(10, 200, 185, 0.09) 0%, transparent 70%), radial-gradient(ellipse 55% 45% at 95% 100%, rgba(200, 155, 60, 0.08) 0%, transparent 70%)',
+      }}
+    >
       <div className="relative z-10 mx-auto flex min-h-dvh max-w-6xl flex-col px-4 py-6 sm:px-6 lg:px-8">
         {/* Top Bar */}
         <header className="flex items-center justify-between gap-4 border-b border-[#C89B3C]/20 pb-5">
@@ -92,7 +81,7 @@ export function CategoryHub({
 
           <div className="flex items-center gap-2.5">
             <div
-              className="hidden items-center gap-2 rounded-full border border-[#C89B3C]/30 bg-[#091428]/80 px-3.5 py-1.5 sm:flex"
+              className="hidden items-center gap-2 rounded-full border border-[#C89B3C]/30 bg-[#091428]/90 px-3.5 py-1.5 sm:flex"
               title="Combined best streak across all 5 categories"
             >
               <Trophy className="h-3.5 w-3.5 text-[#C89B3C]" />
@@ -106,7 +95,7 @@ export function CategoryHub({
               type="button"
               onClick={onToggleSound}
               aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#C89B3C]/30 bg-[#091428]/80 text-[#C89B3C] transition hover:border-[#C89B3C]/70 hover:bg-[#091428] hover:text-[#F0E6D2]"
+              className="flex h-10 w-10 touch-manipulation items-center justify-center rounded-full border border-[#C89B3C]/30 bg-[#091428]/90 text-[#C89B3C] transition hover:border-[#C89B3C]/70 hover:bg-[#091428] hover:text-[#F0E6D2]"
             >
               {soundEnabled ? (
                 <Volume2 className="h-4 w-4" />
@@ -118,7 +107,7 @@ export function CategoryHub({
         </header>
 
         {/* Hero Section */}
-        <section className="py-8 text-center sm:py-10">
+        <section className="py-7 text-center sm:py-10">
           <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#C89B3C]/35 bg-[#C89B3C]/10 px-3.5 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-[#C89B3C]">
             <Flame className="h-3.5 w-3.5" />
             Classic Higher vs. Lower
@@ -138,24 +127,27 @@ export function CategoryHub({
             <button
               type="button"
               onClick={handleRandom}
-              className="group inline-flex items-center gap-2.5 rounded-full border border-[#C89B3C]/70 bg-gradient-to-r from-[#C89B3C] to-[#A67C2E] px-6 py-2.5 text-sm font-bold tracking-wide text-[#010A13] shadow-[0_0_28px_rgba(200,155,60,0.3)] transition hover:scale-[1.02] hover:brightness-110 active:scale-[0.99]"
+              onPointerEnter={prefetchSkinsData}
+              className="group inline-flex touch-manipulation items-center gap-2.5 rounded-full border border-[#C89B3C]/70 bg-gradient-to-r from-[#C89B3C] to-[#A67C2E] px-6 py-2.5 text-sm font-bold tracking-wide text-[#010A13] shadow-[0_0_28px_rgba(200,155,60,0.3)] transition hover:scale-[1.02] hover:brightness-110 active:scale-[0.99]"
             >
               <Shuffle className="h-4 w-4 transition-transform duration-300 group-hover:rotate-180" />
               Play Random Category
             </button>
-            <span className="text-xs text-[#A09B8C]">
+            <span className="hidden text-xs text-[#A09B8C] sm:inline">
               Tip: Use <kbd className="rounded border border-white/15 bg-white/5 px-1.5 py-0.5 font-[var(--font-mono)] text-[11px] text-[#F0E6D2]">↑</kbd> /{' '}
               <kbd className="rounded border border-white/15 bg-white/5 px-1.5 py-0.5 font-[var(--font-mono)] text-[11px] text-[#F0E6D2]">↓</kbd> arrow keys in-game
             </span>
           </div>
         </section>
 
-        {/* 5 Category Cards Grid (3 top + 2 wider spotlight bottom on lg) */}
+        {/* 5 Category Cards Grid */}
         <main className="grid flex-1 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
           {CATEGORIES.map((category, idx) => {
             const Icon = CATEGORY_ICONS[category.id];
             const best = highScores[category.id] ?? 0;
             const rank = getRankForScore(best);
+            const isSkinCategory =
+              category.id === 'skin-release' || category.id === 'skin-cost';
             const colSpan =
               idx < 3
                 ? 'lg:col-span-2'
@@ -168,14 +160,18 @@ export function CategoryHub({
                 key={category.id}
                 type="button"
                 onClick={() => onSelectCategory(category.id)}
-                className={`group relative flex min-h-[245px] flex-col justify-between overflow-hidden rounded-2xl border border-[#C89B3C]/25 bg-[#091428] p-5 text-left transition-all duration-300 hover:-translate-y-1 hover:border-[#C89B3C]/70 hover:shadow-[0_18px_48px_rgba(0,0,0,0.65),0_0_32px_rgba(200,155,60,0.18)] focus-visible:outline-2 focus-visible:outline-[#0AC8B9] sm:min-h-[260px] ${colSpan}`}
+                onPointerEnter={isSkinCategory ? prefetchSkinsData : undefined}
+                onTouchStart={isSkinCategory ? prefetchSkinsData : undefined}
+                className={`group relative flex min-h-[235px] touch-manipulation flex-col justify-between overflow-hidden rounded-2xl border border-[#C89B3C]/25 bg-[#091428] p-5 text-left transition-all duration-300 hover:-translate-y-1 hover:border-[#C89B3C]/70 hover:shadow-[0_18px_48px_rgba(0,0,0,0.65),0_0_32px_rgba(200,155,60,0.18)] focus-visible:outline-2 focus-visible:outline-[#0AC8B9] sm:min-h-[260px] ${colSpan}`}
               >
-                {/* Official DDragon Splash Art Background */}
+                {/* Official DDragon Centered Splash Art Background */}
                 <div className="pointer-events-none absolute inset-0">
                   <SplashImage
                     champId={category.heroChampId}
                     skinNum={category.heroSkinNum}
                     alt={category.name}
+                    loading={idx < 2 ? 'eager' : 'lazy'}
+                    fetchPriority={idx === 0 ? 'high' : 'auto'}
                     className="h-full w-full object-cover object-[50%_25%] transition-transform duration-700 ease-out group-hover:scale-108"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#010A13] via-[#010A13]/72 to-[#010A13]/25 transition-opacity duration-300 group-hover:via-[#010A13]/62" />
@@ -189,7 +185,7 @@ export function CategoryHub({
 
                 {/* Top Badges */}
                 <div className="relative z-10 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#010A13]/75 px-3 py-1 text-xs font-semibold text-[#F0E6D2] backdrop-blur-md">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#010A13]/85 px-3 py-1 text-xs font-semibold text-[#F0E6D2]">
                     <Icon
                       className="h-3.5 w-3.5"
                       style={{ color: category.accentFrom }}
@@ -199,11 +195,11 @@ export function CategoryHub({
 
                   {best > 0 ? (
                     <span
-                      className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold backdrop-blur-md"
+                      className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold"
                       style={{
                         color: rank.color,
                         borderColor: rank.border,
-                        backgroundColor: 'rgba(1, 10, 19, 0.78)',
+                        backgroundColor: 'rgba(1, 10, 19, 0.85)',
                       }}
                     >
                       <Trophy className="h-3 w-3" />
@@ -213,7 +209,7 @@ export function CategoryHub({
                       </span>
                     </span>
                   ) : (
-                    <span className="rounded-full border border-white/10 bg-[#010A13]/65 px-2.5 py-1 text-[11px] font-medium text-[#A09B8C] backdrop-blur-md">
+                    <span className="rounded-full border border-white/10 bg-[#010A13]/80 px-2.5 py-1 text-[11px] font-medium text-[#A09B8C]">
                       Unranked
                     </span>
                   )}
