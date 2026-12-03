@@ -1,4 +1,4 @@
-# LoLTrivia
+# LeagueParty
 
 A Hextech-styled **League of Legends** trivia & party mini-game hub powered by official Riot Games **Data Dragon `16.23.1`** resources.
 
@@ -59,11 +59,11 @@ docker compose up --build -d
 
 Open `http://localhost:8080`.
 
-## Deploying to GCP Cloud Run + Cloudflare HTTPS (`loltrivia.vendigo.cc`)
+## Deploying to GCP Cloud Run + Cloudflare HTTPS (`leagueparty.com`)
 
 The container runs as a non-root `node:22-alpine` server (`dist-server/index.mjs`) on `$PORT` (`8080`) with security headers, gzip compression, `/healthz`, SPA fallback, and `/ws` party rooms.
 
-Because room state lives in memory with zero external database/Redis dependencies, [cloudbuild.yaml](file:///C:/Users/marce/Documents/Coding/loltrivia/cloudbuild.yaml) configures:
+Because room state lives in memory with zero external database/Redis dependencies, [cloudbuild.yaml](cloudbuild.yaml) configures:
 - `--max-instances=1` and `--concurrency=500` (all friends share one instance for 4-letter room codes)
 - `--min-instances=0` and `--memory=256Mi` (scales to zero when idle)
 - `--timeout=3600` (60-minute WebSocket sessions)
@@ -78,4 +78,4 @@ npm run build-data
 
 ## Disclaimer
 
-LoLTrivia isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties, are trademarks or registered trademarks of Riot Games, Inc.
+LeagueParty isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties, are trademarks or registered trademarks of Riot Games, Inc.

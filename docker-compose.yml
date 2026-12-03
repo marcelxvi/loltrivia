@@ -1,15 +1,15 @@
 services:
-  loltrivia:
+  leagueparty:
     build:
       context: .
       dockerfile: Dockerfile
-    image: loltrivia:latest
-    container_name: loltrivia
+    image: leagueparty:latest
+    container_name: leagueparty
     ports:
       - "${PORT:-8080}:8080"
     restart: unless-stopped
 
-  loltrivia-dev:
+  leagueparty-dev:
     image: node:22-alpine
     profiles: ["dev"]
     working_dir: /app

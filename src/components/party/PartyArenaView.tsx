@@ -81,7 +81,7 @@ export function PartyArenaView({
 
   return (
     <GameShell
-      title="LoLTrivia Party Arena"
+      title="LeagueParty Arena"
       subtitle={
         party.roomState
           ? `Room ${party.roomState.roomCode} · ${party.roomState.players.length} Players`

@@ -12,7 +12,7 @@ import {
 } from '../shared/partyProtocol';
 import type { PartyGameId } from '../types/game';
 
-const SESSION_KEY = 'loltrivia_party_session_v1';
+const SESSION_KEY = 'leagueparty_party_session_v1';
 
 interface StoredSession {
   roomCode: string;

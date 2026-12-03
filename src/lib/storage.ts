@@ -1,13 +1,28 @@
 import type { CategoryId, KnowledgeGameId } from '../types/game';
 
-const HIGH_SCORES_KEY = 'loltrivia_high_scores_v1';
-const MINI_SCORES_KEY = 'loltrivia_mini_scores_v1';
-const DAILY_GRID_KEY = 'loltrivia_daily_grid_v1';
-const SOUND_KEY = 'loltrivia_sound_enabled_v1';
-const MUSIC_KEY = 'loltrivia_music_enabled_v1';
-const SFX_VOLUME_KEY = 'loltrivia_sfx_volume_v1';
-const MUSIC_VOLUME_KEY = 'loltrivia_music_volume_v1';
-const PROFILE_KEY = 'loltrivia_player_profile_v1';
+const HIGH_SCORES_KEY = 'leagueparty_high_scores_v1';
+const MINI_SCORES_KEY = 'leagueparty_mini_scores_v1';
+const DAILY_GRID_KEY = 'leagueparty_daily_grid_v1';
+const SOUND_KEY = 'leagueparty_sound_enabled_v1';
+const MUSIC_KEY = 'leagueparty_music_enabled_v1';
+const SFX_VOLUME_KEY = 'leagueparty_sfx_volume_v1';
+const MUSIC_VOLUME_KEY = 'leagueparty_music_volume_v1';
+const PROFILE_KEY = 'leagueparty_player_profile_v1';
+
+const LEGACY_KEYS = {
+  highScores: 'loltrivia_high_scores_v1',
+  miniScores: 'loltrivia_mini_scores_v1',
+  dailyGrid: 'loltrivia_daily_grid_v1',
+  sound: 'loltrivia_sound_enabled_v1',
+  music: 'loltrivia_music_enabled_v1',
+  sfxVolume: 'loltrivia_sfx_volume_v1',
+  musicVolume: 'loltrivia_music_volume_v1',
+  profile: 'loltrivia_player_profile_v1',
+} as const;
+
+function readStorageItem(key: string, legacyKey: string): string | null {
+  return localStorage.getItem(key) ?? localStorage.getItem(legacyKey);
+}
 
 function clampUnit(n: number): number {
   if (!Number.isFinite(n)) return 0;
@@ -31,7 +46,7 @@ export interface PlayerProfile {
 
 export function loadHighScores(): HighScoreMap {
   try {
-    const raw = localStorage.getItem(HIGH_SCORES_KEY);
+    const raw = readStorageItem(HIGH_SCORES_KEY, LEGACY_KEYS.highScores);
     if (!raw) return {};
     return JSON.parse(raw) as HighScoreMap;
   } catch {
@@ -55,7 +70,7 @@ export function saveHighScore(category: CategoryId, score: number): HighScoreMap
 
 export function loadMiniScores(): MiniScoreMap {
   try {
-    const raw = localStorage.getItem(MINI_SCORES_KEY);
+    const raw = readStorageItem(MINI_SCORES_KEY, LEGACY_KEYS.miniScores);
     if (!raw) return {};
     return JSON.parse(raw) as MiniScoreMap;
   } catch {
@@ -79,7 +94,7 @@ export function saveMiniScore(gameId: KnowledgeGameId, score: number): MiniScore
 
 export function loadDailyGridState(dateKey: string): DailyGridState | null {
   try {
-    const raw = localStorage.getItem(DAILY_GRID_KEY);
+    const raw = readStorageItem(DAILY_GRID_KEY, LEGACY_KEYS.dailyGrid);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as DailyGridState;
     return parsed.dateKey === dateKey ? parsed : null;
@@ -98,7 +113,7 @@ export function saveDailyGridState(state: DailyGridState): void {
 
 export function loadSoundEnabled(): boolean {
   try {
-    const raw = localStorage.getItem(SOUND_KEY);
+    const raw = readStorageItem(SOUND_KEY, LEGACY_KEYS.sound);
     return raw === null ? true : raw === 'true';
   } catch {
     return true;
@@ -115,7 +130,7 @@ export function saveSoundEnabled(enabled: boolean): void {
 
 export function loadMusicEnabled(): boolean {
   try {
-    const raw = localStorage.getItem(MUSIC_KEY);
+    const raw = readStorageItem(MUSIC_KEY, LEGACY_KEYS.music);
     return raw === null ? true : raw === 'true';
   } catch {
     return true;
@@ -132,7 +147,7 @@ export function saveMusicEnabled(enabled: boolean): void {
 
 export function loadSfxVolume(): number {
   try {
-    const raw = localStorage.getItem(SFX_VOLUME_KEY);
+    const raw = readStorageItem(SFX_VOLUME_KEY, LEGACY_KEYS.sfxVolume);
     if (raw === null) return 0.8;
     const parsed = Number(raw);
     return Number.isFinite(parsed) ? clampUnit(parsed) : 0.8;
@@ -151,7 +166,7 @@ export function saveSfxVolume(vol: number): void {
 
 export function loadMusicVolume(): number {
   try {
-    const raw = localStorage.getItem(MUSIC_VOLUME_KEY);
+    const raw = readStorageItem(MUSIC_VOLUME_KEY, LEGACY_KEYS.musicVolume);
     if (raw === null) return 0.35;
     const parsed = Number(raw);
     return Number.isFinite(parsed) ? clampUnit(parsed) : 0.35;
@@ -170,7 +185,7 @@ export function saveMusicVolume(vol: number): void {
 
 export function loadPlayerProfile(): PlayerProfile {
   try {
-    const raw = localStorage.getItem(PROFILE_KEY);
+    const raw = readStorageItem(PROFILE_KEY, LEGACY_KEYS.profile);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<PlayerProfile>;
       if (parsed.nickname && parsed.avatarChampId) {

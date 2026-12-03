@@ -101,9 +101,9 @@ describe('Party HTTP + WebSocket Server', () => {
   });
 
   async function bootTestServer(roomOptions = {}) {
-    const distDir = await fs.mkdtemp(path.join(os.tmpdir(), 'loltrivia-dist-'));
+    const distDir = await fs.mkdtemp(path.join(os.tmpdir(), 'leagueparty-dist-'));
     tempDirs.push(distDir);
-    await fs.writeFile(path.join(distDir, 'index.html'), '<html><body>LoLTrivia</body></html>');
+    await fs.writeFile(path.join(distDir, 'index.html'), '<html><body>LeagueParty</body></html>');
 
     const handle = createAppServer({ distDir, roomOptions, heartbeatMs: 60_000 });
     handles.push(handle);

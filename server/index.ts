@@ -243,7 +243,7 @@ if (!process.env.VITEST) {
   const app = createAppServer();
 
   app.server.listen(port, '0.0.0.0', () => {
-    console.log(`LoLTrivia server listening on http://0.0.0.0:${port}`);
+    console.log(`LeagueParty server listening on http://0.0.0.0:${port}`);
   });
 
   const shutdown = () => {

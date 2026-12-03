@@ -131,7 +131,7 @@ export function CategoryHub({
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-[var(--font-display)] text-xl font-extrabold tracking-[0.14em] text-[#F0E6D2]">
-                  LOLTRIVIA
+                  LEAGUEPARTY
                 </span>
                 <span className="rounded-full border border-[#0AC8B9]/35 bg-[#0AC8B9]/10 px-2 py-0.5 font-[var(--font-mono)] text-[11px] font-semibold text-[#0AC8B9]">
                   Patch {DDRAGON_VERSION}
@@ -543,7 +543,7 @@ export function CategoryHub({
             .
           </p>
           <p>
-            LoLTrivia isn&apos;t endorsed by Riot Games and doesn&apos;t reflect the views or
+            LeagueParty isn&apos;t endorsed by Riot Games and doesn&apos;t reflect the views or
             opinions of Riot Games.
           </p>
         </footer>

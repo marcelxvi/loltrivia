@@ -89,7 +89,7 @@ export function formatGridShareText(
           : '⬇️';
     return `${toEmoji(ev.positionsMatch)}${toEmoji(ev.resourceMatch)}${toEmoji(ev.rangeMatch)}${toEmoji(ev.regionMatch)}${yr}`;
   });
-  return `LoLTrivia Champion Grid (${dateKey}) — ${evaluations.length} ${
+  return `LeagueParty Champion Grid (${dateKey}) — ${evaluations.length} ${
     evaluations.length === 1 ? 'guess' : 'guesses'
   }\n${rows.join('\n')}`;
 }
