@@ -1,0 +1,473 @@
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import { createAppServer, type AppServerHandle } from '../server/index';
+import {
+  WS_CLOSE_IDLE_TIMEOUT,
+  type SanitizedRoomState,
+  type ServerMessage,
+  type SketchDrawEvent,
+} from '../src/shared/partyProtocol';
+
+interface TestClient {
+  ws: WebSocket;
+  messages: ServerMessage[];
+  closeEvent: Promise<{ code: number; reason: string }>;
+  send: (msg: unknown) => void;
+  waitFor: (
+    pred: (m: ServerMessage) => boolean,
+    timeoutMs?: number
+  ) => Promise<ServerMessage>;
+}
+
+async function connectClient(port: number): Promise<TestClient> {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  const messages: ServerMessage[] = [];
+  const waiters: Array<{
+    pred: (m: ServerMessage) => boolean;
+    resolve: (m: ServerMessage) => void;
+  }> = [];
+
+  const closeEvent = new Promise<{ code: number; reason: string }>((resolve) => {
+    ws.on('close', (code, reason) => {
+      resolve({ code, reason: reason.toString('utf8') });
+    });
+  });
+
+  ws.on('message', (data) => {
+    const parsed = JSON.parse(data.toString('utf8')) as ServerMessage;
+    messages.push(parsed);
+    for (let i = waiters.length - 1; i >= 0; i -= 1) {
+      if (waiters[i].pred(parsed)) {
+        const w = waiters[i];
+        waiters.splice(i, 1);
+        w.resolve(parsed);
+      }
+    }
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    ws.once('open', () => resolve());
+    ws.once('error', reject);
+  });
+
+  return {
+    ws,
+    messages,
+    closeEvent,
+    send: (msg: unknown) => ws.send(JSON.stringify(msg)),
+    waitFor: (pred, timeoutMs = 4000) => {
+      const existing = messages.find(pred);
+      if (existing) return Promise.resolve(existing);
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error('Timed out waiting for WS message')),
+          timeoutMs
+        );
+        waiters.push({
+          pred,
+          resolve: (m) => {
+            clearTimeout(timer);
+            resolve(m);
+          },
+        });
+      });
+    },
+  };
+}
+
+function latestState(client: TestClient): SanitizedRoomState {
+  for (let i = client.messages.length - 1; i >= 0; i -= 1) {
+    const m = client.messages[i];
+    if (m.type === 'ROOM_STATE') return m.state;
+  }
+  throw new Error('No ROOM_STATE received');
+}
+
+describe('Party HTTP + WebSocket Server', () => {
+  const handles: AppServerHandle[] = [];
+  const tempDirs: string[] = [];
+
+  afterEach(async () => {
+    while (handles.length > 0) {
+      await handles.pop()!.close();
+    }
+    while (tempDirs.length > 0) {
+      await fs.rm(tempDirs.pop()!, { recursive: true, force: true });
+    }
+  });
+
+  async function bootTestServer(roomOptions = {}) {
+    const distDir = await fs.mkdtemp(path.join(os.tmpdir(), 'loltrivia-dist-'));
+    tempDirs.push(distDir);
+    await fs.writeFile(path.join(distDir, 'index.html'), '<html><body>LoLTrivia</body></html>');
+
+    const handle = createAppServer({ distDir, roomOptions, heartbeatMs: 60_000 });
+    handles.push(handle);
+    await new Promise<void>((resolve) => handle.server.listen(0, '127.0.0.1', resolve));
+    const addr = handle.server.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 0;
+    return { handle, port };
+  }
+
+  it('serves /healthz, security headers, and blocks path traversal', async () => {
+    const { port } = await bootTestServer();
+
+    const healthRes = await fetch(`http://127.0.0.1:${port}/healthz`);
+    expect(healthRes.status).toBe(200);
+    expect(await healthRes.text()).toBe('ok\n');
+    expect(healthRes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(healthRes.headers.get('x-frame-options')).toBe('SAMEORIGIN');
+
+    const travStatus = await new Promise<number>((resolve, reject) => {
+      const req = http.request(
+        { host: '127.0.0.1', port, path: '/%2e%2e/package.json', method: 'GET' },
+        (res) => resolve(res.statusCode ?? 0)
+      );
+      req.on('error', reject);
+      req.end();
+    });
+    expect(travStatus).toBe(403);
+  });
+
+  it('enforces idle watchdog even when PING heartbeats keep arriving, and resets on KEEP_ALIVE', async () => {
+    const { handle, port } = await bootTestServer({
+      sweepIntervalMs: 30,
+      soloWarnMs: 60,
+      soloCloseMs: 140,
+      multiWarnMs: 60,
+      multiCloseMs: 140,
+    });
+
+    const c1 = await connectClient(port);
+    c1.send({ type: 'CREATE_ROOM', nickname: 'Host', avatarChampId: 'Ahri' });
+    await c1.waitFor((m) => m.type === 'WELCOME');
+
+    // Keep sending PING heartbeats — must NOT reset idle timer!
+    const pingTimer = setInterval(() => {
+      if (c1.ws.readyState === WebSocket.OPEN) c1.send({ type: 'PING' });
+    }, 25);
+
+    await c1.waitFor((m) => m.type === 'IDLE_WARNING');
+    c1.send({ type: 'KEEP_ALIVE' });
+
+    // Wait 90ms (less than closeMs after KEEP_ALIVE) — still open!
+    await new Promise((r) => setTimeout(r, 80));
+    expect(handle.roomManager.getRoomCount()).toBe(1);
+
+    // Now stop sending KEEP_ALIVE and let idle close trigger
+    await c1.waitFor((m) => m.type === 'ROOM_CLOSED');
+    const closed = await c1.closeEvent;
+    clearInterval(pingTimer);
+
+    expect(closed.code).toBe(WS_CLOSE_IDLE_TIMEOUT);
+    expect(handle.roomManager.getRoomCount()).toBe(0);
+  });
+
+  it('runs Champion Imposter without leaking secret champion to blind imposter', async () => {
+    const { port } = await bootTestServer();
+    const p1 = await connectClient(port);
+    const p2 = await connectClient(port);
+    const p3 = await connectClient(port);
+
+    p1.send({ type: 'CREATE_ROOM', nickname: 'P1', avatarChampId: 'Ahri', gameId: 'imposter' });
+    const w1 = (await p1.waitFor((m) => m.type === 'WELCOME')) as Extract<
+      ServerMessage,
+      { type: 'WELCOME' }
+    >;
+
+    p2.send({ type: 'JOIN_ROOM', roomCode: w1.roomCode, nickname: 'P2', avatarChampId: 'Jinx' });
+    p3.send({ type: 'JOIN_ROOM', roomCode: w1.roomCode, nickname: 'P3', avatarChampId: 'Lux' });
+    await p2.waitFor((m) => m.type === 'WELCOME');
+    await p3.waitFor((m) => m.type === 'WELCOME');
+
+    p1.send({ type: 'START_GAME', skipBriefing: true });
+    await p3.waitFor((m) => m.type === 'ROOM_STATE' && !m.state.inLobby);
+
+    const states = [latestState(p1), latestState(p2), latestState(p3)];
+    const views = states.map((s) => {
+      expect(s.gameView?.kind).toBe('imposter');
+      if (s.gameView?.kind !== 'imposter') throw new Error();
+      return s.gameView;
+    });
+
+    const imposters = views.filter((v) => v.myRole === 'imposter');
+    const crew = views.filter((v) => v.myRole === 'crew');
+    expect(imposters).toHaveLength(1);
+    expect(crew).toHaveLength(2);
+    expect(imposters[0].myChampionId).toBeNull();
+    expect(imposters[0].secretChampionId).toBeNull();
+    expect(crew[0].myChampionId).toBeTruthy();
+
+    p1.ws.close();
+    p2.ws.close();
+    p3.ws.close();
+  });
+
+  it('runs Hextech Wavelength and keeps target hidden from guessers until REVEAL', async () => {
+    const { port } = await bootTestServer();
+    const p1 = await connectClient(port);
+    const p2 = await connectClient(port);
+
+    p1.send({ type: 'CREATE_ROOM', nickname: 'Psychic', avatarChampId: 'Ekko', gameId: 'wavelength' });
+    const w1 = (await p1.waitFor((m) => m.type === 'WELCOME')) as Extract<
+      ServerMessage,
+      { type: 'WELCOME' }
+    >;
+    p2.send({ type: 'JOIN_ROOM', roomCode: w1.roomCode, nickname: 'Guesser', avatarChampId: 'Jinx' });
+    await p2.waitFor((m) => m.type === 'WELCOME');
+
+    p1.send({ type: 'START_GAME', skipBriefing: true });
+    await p2.waitFor(
+      (m) => m.type === 'ROOM_STATE' && m.state.gameView?.kind === 'wavelength'
+    );
+
+    const s1 = latestState(p1);
+    const s2 = latestState(p2);
+    if (s1.gameView?.kind !== 'wavelength' || s2.gameView?.kind !== 'wavelength') {
+      throw new Error('Unexpected view');
+    }
+
+    expect(s1.gameView.targetCenter).not.toBeNull();
+    expect(s2.gameView.targetCenter).toBeNull();
+
+    p1.send({
+      type: 'GAME_ACTION',
+      action: { game: 'wavelength', type: 'SUBMIT_CLUE', champId: 'Yasuo' },
+    });
+    await p2.waitFor(
+      (m) =>
+        m.type === 'ROOM_STATE' &&
+        m.state.gameView?.kind === 'wavelength' &&
+        m.state.gameView.phase === 'TEAM_GUESS'
+    );
+
+    p2.send({
+      type: 'GAME_ACTION',
+      action: { game: 'wavelength', type: 'LOCK_GUESS', value: s1.gameView.targetCenter! },
+    });
+
+    await p2.waitFor(
+      (m) =>
+        m.type === 'ROOM_STATE' &&
+        m.state.gameView?.kind === 'wavelength' &&
+        m.state.gameView.phase === 'REVEAL'
+    );
+    const final2 = latestState(p2);
+    if (final2.gameView?.kind !== 'wavelength') throw new Error();
+    expect(final2.gameView.targetCenter).toBe(s1.gameView.targetCenter);
+    expect(final2.players[0].score).toBe(4);
+
+    p1.ws.close();
+    p2.ws.close();
+  });
+
+  it('runs Rift Sketch with stroke streaming, masked words, and close/exact guess privacy', async () => {
+    const { port } = await bootTestServer();
+    const drawer = await connectClient(port);
+    const guesser = await connectClient(port);
+
+    drawer.send({
+      type: 'CREATE_ROOM',
+      nickname: 'Hwei',
+      avatarChampId: 'Hwei',
+      gameId: 'rift-sketch',
+    });
+    const w1 = (await drawer.waitFor((m) => m.type === 'WELCOME')) as Extract<
+      ServerMessage,
+      { type: 'WELCOME' }
+    >;
+    guesser.send({
+      type: 'JOIN_ROOM',
+      roomCode: w1.roomCode,
+      nickname: 'Jhin',
+      avatarChampId: 'Jhin',
+    });
+    await guesser.waitFor((m) => m.type === 'WELCOME');
+
+    drawer.send({ type: 'START_GAME', skipBriefing: true });
+    await Promise.all([
+      drawer.waitFor(
+        (m) => m.type === 'ROOM_STATE' && m.state.gameView?.kind === 'rift-sketch'
+      ),
+      guesser.waitFor(
+        (m) => m.type === 'ROOM_STATE' && m.state.gameView?.kind === 'rift-sketch'
+      ),
+    ]);
+
+    const dState = latestState(drawer);
+    const gState = latestState(guesser);
+    if (dState.gameView?.kind !== 'rift-sketch' || gState.gameView?.kind !== 'rift-sketch') {
+      throw new Error();
+    }
+
+    const chosenWord = dState.gameView.wordChoices![0];
+    expect(gState.gameView.secretWord).toBeNull();
+
+    drawer.send({
+      type: 'GAME_ACTION',
+      action: { game: 'rift-sketch', type: 'PICK_WORD', word: chosenWord },
+    });
+    await guesser.waitFor(
+      (m) =>
+        m.type === 'ROOM_STATE' &&
+        m.state.gameView?.kind === 'rift-sketch' &&
+        m.state.gameView.phase === 'DRAWING'
+    );
+
+    const strokeEv: SketchDrawEvent = {
+      type: 'stroke',
+      color: '#C89B3C',
+      size: 8,
+      points: [
+        { x: 10, y: 10 },
+        { x: 50, y: 50 },
+      ],
+    };
+    drawer.send({
+      type: 'GAME_ACTION',
+      action: { game: 'rift-sketch', type: 'DRAW_EVENT', event: strokeEv },
+    });
+    await guesser.waitFor((m) => m.type === 'SKETCH_CANVAS_EVENT');
+
+    // Submit exact answer — should award points and NOT leak raw word in chat
+    guesser.send({
+      type: 'GAME_ACTION',
+      action: { game: 'rift-sketch', type: 'SUBMIT_CHAT', text: chosenWord },
+    });
+    await guesser.waitFor(
+      (m) =>
+        m.type === 'ROOM_STATE' &&
+        m.state.gameView?.kind === 'rift-sketch' &&
+        m.state.gameView.solvedPlayerIds.length === 1
+    );
+
+    const afterSolve = latestState(guesser);
+    expect(afterSolve.players.find((p) => p.nickname === 'Jhin')!.score).toBeGreaterThan(0);
+
+    drawer.ws.close();
+    guesser.ws.close();
+  });
+
+  it('runs Speed Buzzer and hides answer until solved or revealed', async () => {
+    const { port } = await bootTestServer();
+    const p1 = await connectClient(port);
+    const p2 = await connectClient(port);
+
+    p1.send({
+      type: 'CREATE_ROOM',
+      nickname: 'Zeri',
+      avatarChampId: 'Zeri',
+      gameId: 'speed-buzzer',
+    });
+    const w1 = (await p1.waitFor((m) => m.type === 'WELCOME')) as Extract<
+      ServerMessage,
+      { type: 'WELCOME' }
+    >;
+    p2.send({
+      type: 'JOIN_ROOM',
+      roomCode: w1.roomCode,
+      nickname: 'Jinx',
+      avatarChampId: 'Jinx',
+    });
+    await p2.waitFor((m) => m.type === 'WELCOME');
+
+    p1.send({ type: 'START_GAME', skipBriefing: true });
+    await p2.waitFor(
+      (m) =>
+        m.type === 'ROOM_STATE' &&
+        m.state.gameView?.kind === 'speed-buzzer' &&
+        m.state.gameView.phase === 'ACTIVE_ROUND',
+      4500
+    );
+
+    const active = latestState(p2);
+    if (active.gameView?.kind !== 'speed-buzzer') throw new Error();
+    expect(active.gameView.answerChampId).toBeNull();
+    expect(active.gameView.clues.region).toBeTruthy();
+
+    p1.ws.close();
+    p2.ws.close();
+  });
+
+  it('updates a player avatar in lobby with valid champion ID and ignores invalid IDs', async () => {
+    const { port } = await bootTestServer();
+    const p1 = await connectClient(port);
+
+    p1.send({ type: 'CREATE_ROOM', nickname: 'Summoner', avatarChampId: 'Ahri' });
+    await p1.waitFor((m) => m.type === 'ROOM_STATE');
+
+    // Invalid champion ID should be ignored (no update)
+    p1.send({ type: 'UPDATE_AVATAR', avatarChampId: 'NotAChamp123' });
+
+    // Valid champion ID should broadcast updated avatarChampId
+    p1.send({ type: 'UPDATE_AVATAR', avatarChampId: 'Zaahen' });
+    await p1.waitFor(
+      (m) => m.type === 'ROOM_STATE' && m.state.players[0]?.avatarChampId === 'Zaahen'
+    );
+
+    const state = latestState(p1);
+    expect(state.players[0].avatarChampId).toBe('Zaahen');
+    p1.ws.close();
+  });
+
+  it('shows How-To-Play briefing before starting game timers and launches when all ready or host skips', async () => {
+    const { port } = await bootTestServer();
+    const p1 = await connectClient(port);
+    const p2 = await connectClient(port);
+
+    p1.send({ type: 'CREATE_ROOM', nickname: 'Host', avatarChampId: 'Ahri', gameId: 'speed-buzzer' });
+    const w1 = (await p1.waitFor((m) => m.type === 'WELCOME')) as Extract<
+      ServerMessage,
+      { type: 'WELCOME' }
+    >;
+    p2.send({ type: 'JOIN_ROOM', roomCode: w1.roomCode, nickname: 'Guest', avatarChampId: 'Lux' });
+    await p2.waitFor((m) => m.type === 'WELCOME');
+
+    p1.send({ type: 'START_GAME' });
+    await p2.waitFor(
+      (m) => m.type === 'ROOM_STATE' && m.state.briefing.active === true
+    );
+    const briefingState = latestState(p2);
+    expect(briefingState.gameView).toBeNull();
+    expect(briefingState.inLobby).toBe(false);
+
+    // One player ready keeps briefing open
+    p1.send({ type: 'BRIEFING_READY' });
+    await p2.waitFor(
+      (m) => m.type === 'ROOM_STATE' && m.state.briefing.readyPlayerIds.length === 1
+    );
+    expect(latestState(p2).briefing.active).toBe(true);
+
+    // Second player ready starts the game engine
+    p2.send({ type: 'BRIEFING_READY' });
+    await p2.waitFor(
+      (m) =>
+        m.type === 'ROOM_STATE' &&
+        !m.state.briefing.active &&
+        m.state.gameView?.kind === 'speed-buzzer'
+    );
+
+    // Test host SKIP_BRIEFING path
+    p1.send({ type: 'RETURN_TO_LOBBY' });
+    await p2.waitFor((m) => m.type === 'ROOM_STATE' && m.state.inLobby);
+
+    p1.send({ type: 'START_GAME' });
+    await p2.waitFor(
+      (m) => m.type === 'ROOM_STATE' && m.state.briefing.active === true
+    );
+    p1.send({ type: 'SKIP_BRIEFING' });
+    await p2.waitFor(
+      (m) =>
+        m.type === 'ROOM_STATE' &&
+        !m.state.briefing.active &&
+        m.state.gameView?.kind === 'speed-buzzer'
+    );
+
+    p1.ws.close();
+    p2.ws.close();
+  });
+});

@@ -1,4 +1,4 @@
-# Stage 1: Build the Vite + TypeScript production bundle
+# Stage 1: Build the Vite client + Node.js WebSocket server bundle
 FROM node:22-alpine AS builder
 
 WORKDIR /app
@@ -6,23 +6,29 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
-COPY index.html tsconfig.json vite.config.ts ./
+COPY index.html tsconfig.json tsconfig.server.json vite.config.ts ./
+COPY scripts/build-server.mjs ./scripts/build-server.mjs
 COPY src ./src
+COPY server ./server
 
 RUN npm run build
 
-# Stage 2: Serve static assets with unprivileged Nginx (Cloud Run compatible)
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runner
+# Stage 2: Minimal non-root Node.js HTTP + WebSocket runner (Cloud Run compatible)
+FROM node:22-alpine AS runner
 
+WORKDIR /app
+
+ENV NODE_ENV=production
 ENV PORT=8080
-ENV NGINX_ENVSUBST_FILTER="^PORT$"
 
-COPY nginx.conf.template /etc/nginx/templates/default.conf.template
-COPY --from=builder /app/dist /usr/share/nginx/html
+COPY --from=builder --chown=node:node /app/dist ./dist
+COPY --from=builder --chown=node:node /app/dist-server ./dist-server
+
+USER node
 
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD sh -c 'wget -qO- "http://127.0.0.1:${PORT}/healthz" || exit 1'
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 8080) + '/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
-CMD ["nginx", "-g", "daemon off;"]
+CMD ["node", "dist-server/index.mjs"]

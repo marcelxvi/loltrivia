@@ -1,6 +1,22 @@
-export const DDRAGON_VERSION = '16.23.1';
-export const DRAGONTAIL_TARBALL_URL = `https://ddragon.leagueoflegends.com/cdn/dragontail-${DDRAGON_VERSION}.tgz`;
-export const DDRAGON_CDN_BASE = 'https://ddragon.leagueoflegends.com/cdn';
+import {
+  DDRAGON_CDN_BASE,
+  DDRAGON_VERSION,
+  DRAGONTAIL_TARBALL_URL,
+  getChampionIconUrl,
+  getItemIconUrl,
+  getPassiveIconUrl,
+  getSpellIconUrl,
+} from '../shared/ddragonUrls';
+
+export {
+  DDRAGON_CDN_BASE,
+  DDRAGON_VERSION,
+  DRAGONTAIL_TARBALL_URL,
+  getChampionIconUrl,
+  getItemIconUrl,
+  getPassiveIconUrl,
+  getSpellIconUrl,
+};
 
 /**
  * Riot's splash/centered/loading folders use legacy casing for FiddleSticks
@@ -11,19 +27,11 @@ function normalizeSplashChampId(champId: string): string {
   return champId;
 }
 
-/**
- * Returns the official Riot Data Dragon champion-centered splash art URL
- * (matching the centered splash assets in dragontail-16.23.1.tgz) so every
- * champion and skin—including group splashes—is framed cleanly in the center.
- */
 export function getSplashUrl(champId: string, skinNum = 0): string {
   const splashId = normalizeSplashChampId(champId);
   return `${DDRAGON_CDN_BASE}/img/champion/centered/${splashId}_${skinNum}.jpg`;
 }
 
-/**
- * Graceful fallback cascade if a specific centered splash is unavailable.
- */
 export function getSplashFallbackUrls(champId: string, skinNum = 0): string[] {
   const splashId = normalizeSplashChampId(champId);
   const urls: string[] = [
@@ -37,11 +45,19 @@ export function getSplashFallbackUrls(champId: string, skinNum = 0): string[] {
   return urls;
 }
 
-/**
- * Official Data Dragon 16.23.1 square champion icon URL.
- */
-export function getChampionIconUrl(champId: string): string {
-  return `${DDRAGON_CDN_BASE}/${DDRAGON_VERSION}/img/champion/${champId}.png`;
+export function getChampionSelectAudioUrl(champKey: number): string {
+  return `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/champion-choose-vo/${champKey}.ogg`;
+}
+
+export function supportsOggAudio(): boolean {
+  if (typeof Audio === 'undefined') return false;
+  try {
+    const audio = new Audio();
+    const res = audio.canPlayType('audio/ogg; codecs="vorbis"');
+    return res === 'probably' || res === 'maybe';
+  } catch {
+    return false;
+  }
 }
 
 const preloaded = new Set<string>();

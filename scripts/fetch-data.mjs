@@ -73,6 +73,39 @@ async function main() {
   for (const dd of ddChamps) {
     const m = merakiByKey.get(String(dd.key)) || merakiById.get(dd.id.toLowerCase());
     const releaseDate = m?.releaseDate || knownNewReleaseDates[dd.id] || null;
+    const detail = ddDetails.get(dd.id);
+
+    const spellKeys = ['Q', 'W', 'E', 'R'];
+    const spells = Array.isArray(detail?.spells)
+      ? detail.spells.slice(0, 4).map((sp, idx) => ({
+          key: spellKeys[idx] ?? 'Q',
+          id: sp.id,
+          name: sp.name,
+          description: sp.description || '',
+          cooldown: Array.isArray(sp.cooldown) ? Number(sp.cooldown[0]) || 0 : 0,
+          image: sp.image?.full || `${sp.id}.png`,
+        }))
+      : [];
+
+    const passive = detail?.passive
+      ? {
+          name: detail.passive.name || '',
+          description: detail.passive.description || '',
+          image: detail.passive.image?.full || '',
+        }
+      : { name: '', description: '', image: '' };
+
+    const rawStats = detail?.stats || dd.stats || {};
+    const stats = {
+      hp: Number(rawStats.hp) || 0,
+      mp: Number(rawStats.mp) || 0,
+      movespeed: Number(rawStats.movespeed) || 0,
+      armor: Number(rawStats.armor) || 0,
+      spellblock: Number(rawStats.spellblock) || 0,
+      attackrange: Number(rawStats.attackrange) || 0,
+      attackdamage: Number(rawStats.attackdamage) || 0,
+      attackspeed: Number(rawStats.attackspeed) || 0,
+    };
 
     const champEntry = {
       id: dd.id,
@@ -82,10 +115,19 @@ async function main() {
       tags: dd.tags,
       releaseDate,
       roles: m?.positions || dd.tags,
+      positions: Array.isArray(m?.positions) ? m.positions : null,
+      resource: m?.resource || detail?.partype || dd.partype || 'None',
+      partype: detail?.partype || dd.partype || 'None',
+      attackType: m?.attackType || null,
+      faction: m?.faction || null,
+      lore: detail?.lore || '',
+      blurb: detail?.blurb || dd.blurb || '',
+      passive,
+      spells,
+      stats,
     };
     champions.push(champEntry);
 
-    const detail = ddDetails.get(dd.id);
     const ddSkinsByNum = new Map();
     if (detail?.skins) {
       for (const s of detail.skins) {
@@ -122,6 +164,46 @@ async function main() {
     }
   }
 
+  console.log(`Fetching DDragon ${DDRAGON_VERSION} item.json...`);
+  const ddItemsRaw = await fetchJson(`${DDRAGON_BASE}/data/en_US/item.json`);
+  const itemsByName = new Map();
+  const sortedItemEntries = Object.entries(ddItemsRaw.data || {}).sort(
+    ([a], [b]) => Number(a) - Number(b)
+  );
+
+  for (const [id, item] of sortedItemEntries) {
+    const numId = Number(id);
+    if (!Number.isFinite(numId) || numId >= 10000) continue;
+    if (item.maps?.['11'] !== true) continue;
+    if (item.gold?.purchasable !== true || !item.gold?.total || item.gold.total <= 0) continue;
+    if (item.inStore === false) continue;
+    if (item.requiredChampion || item.requiredAlly) continue;
+    const tags = Array.isArray(item.tags) ? item.tags : [];
+    if (tags.includes('Trinket') || tags.includes('Consumable')) continue;
+    if (!item.name || !item.image?.full) continue;
+    // Skip Gangplank / Viktor / Quest / special upgrades that sneak in withoutpurchasable=false
+    if (item.specialRecipe && item.specialRecipe > 0) continue;
+
+    if (!itemsByName.has(item.name)) {
+      itemsByName.set(item.name, {
+        id,
+        name: item.name,
+        goldTotal: Number(item.gold.total),
+        goldBase: Number(item.gold.base || 0),
+        from: Array.isArray(item.from) ? item.from.map(String) : [],
+        into: Array.isArray(item.into) ? item.into.map(String) : [],
+        tags,
+        stats: item.stats || {},
+        plaintext: item.plaintext || '',
+        description: item.description || '',
+        depth: Number(item.depth || 1),
+        image: item.image.full,
+      });
+    }
+  }
+  const items = Array.from(itemsByName.values()).sort((a, b) => a.name.localeCompare(b.name));
+  console.log(`Filtered ${items.length} Summoner's Rift items from DDragon ${DDRAGON_VERSION}.`);
+
   // Sort champions alphabetically
   champions.sort((a, b) => a.name.localeCompare(b.name));
 
@@ -144,7 +226,7 @@ async function main() {
   await fs.mkdir(outDir, { recursive: true });
   await fs.writeFile(
     path.join(outDir, 'ddragon-raw.json'),
-    JSON.stringify({ version: DDRAGON_VERSION, champions, skins }, null, 2)
+    JSON.stringify({ version: DDRAGON_VERSION, champions, skins, items }, null, 2)
   );
   console.log('Wrote src/data/generated/ddragon-raw.json');
 }

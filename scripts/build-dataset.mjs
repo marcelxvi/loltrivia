@@ -183,6 +183,264 @@ const CHAMPION_STATS = {
   Zyra: [51.5, 'Support', 24.2, 'Season 6'],
 };
 
+const CHAMPION_REGIONS = {
+  Aatrox: 'Runeterra',
+  Ahri: 'Ionia',
+  Akali: 'Ionia',
+  Akshan: 'Shurima',
+  Alistar: 'Runeterra',
+  Ambessa: 'Noxus',
+  Amumu: 'Shurima',
+  Anivia: 'Freljord',
+  Annie: 'Noxus',
+  Aphelios: 'Targon',
+  Ashe: 'Freljord',
+  AurelionSol: 'Targon',
+  Aurora: 'Freljord',
+  Azir: 'Shurima',
+  Bard: 'Runeterra',
+  Belveth: 'Void',
+  Blitzcrank: 'Zaun',
+  Brand: 'Runeterra',
+  Braum: 'Freljord',
+  Briar: 'Noxus',
+  Caitlyn: 'Piltover',
+  Camille: 'Piltover',
+  Cassiopeia: 'Noxus',
+  Chogath: 'Void',
+  Corki: 'Bandle City',
+  Darius: 'Noxus',
+  Diana: 'Targon',
+  DrMundo: 'Zaun',
+  Draven: 'Noxus',
+  Ekko: 'Zaun',
+  Elise: 'Shadow Isles',
+  Evelynn: 'Runeterra',
+  Ezreal: 'Piltover',
+  Fiddlesticks: 'Runeterra',
+  Fiora: 'Demacia',
+  Fizz: 'Bilgewater',
+  Galio: 'Demacia',
+  Gangplank: 'Bilgewater',
+  Garen: 'Demacia',
+  Gnar: 'Freljord',
+  Gragas: 'Freljord',
+  Graves: 'Bilgewater',
+  Gwen: 'Shadow Isles',
+  Hecarim: 'Shadow Isles',
+  Heimerdinger: 'Piltover',
+  Hwei: 'Ionia',
+  Illaoi: 'Bilgewater',
+  Irelia: 'Ionia',
+  Ivern: 'Ionia',
+  Janna: 'Zaun',
+  JarvanIV: 'Demacia',
+  Jax: 'Runeterra',
+  Jayce: 'Piltover',
+  Jhin: 'Ionia',
+  Jinx: 'Zaun',
+  KSante: 'Shurima',
+  Kaisa: 'Void',
+  Kalista: 'Shadow Isles',
+  Karma: 'Ionia',
+  Karthus: 'Shadow Isles',
+  Kassadin: 'Void',
+  Katarina: 'Noxus',
+  Kayle: 'Demacia',
+  Kayn: 'Ionia',
+  Kennen: 'Ionia',
+  Khazix: 'Void',
+  Kindred: 'Runeterra',
+  Kled: 'Noxus',
+  KogMaw: 'Void',
+  Leblanc: 'Noxus',
+  LeeSin: 'Ionia',
+  Leona: 'Targon',
+  Lillia: 'Ionia',
+  Lissandra: 'Freljord',
+  Locke: 'Demacia',
+  Lucian: 'Demacia',
+  Lulu: 'Bandle City',
+  Lux: 'Demacia',
+  Malphite: 'Ixtal',
+  Malzahar: 'Void',
+  Maokai: 'Shadow Isles',
+  MasterYi: 'Ionia',
+  Mel: 'Noxus',
+  Milio: 'Ixtal',
+  MissFortune: 'Bilgewater',
+  Mordekaiser: 'Noxus',
+  Morgana: 'Demacia',
+  Naafiri: 'Shurima',
+  Nami: 'Runeterra',
+  Nasus: 'Shurima',
+  Nautilus: 'Bilgewater',
+  Neeko: 'Ixtal',
+  Nidalee: 'Ixtal',
+  Nilah: 'Bilgewater',
+  Nocturne: 'Runeterra',
+  Nunu: 'Freljord',
+  Olaf: 'Freljord',
+  Orianna: 'Piltover',
+  Ornn: 'Freljord',
+  Pantheon: 'Targon',
+  Poppy: 'Demacia',
+  Pyke: 'Bilgewater',
+  Qiyana: 'Ixtal',
+  Quinn: 'Demacia',
+  Rakan: 'Ionia',
+  Rammus: 'Shurima',
+  RekSai: 'Void',
+  Rell: 'Noxus',
+  Renata: 'Zaun',
+  Renekton: 'Shurima',
+  Rengar: 'Ixtal',
+  Riven: 'Noxus',
+  Rumble: 'Bandle City',
+  Ryze: 'Runeterra',
+  Samira: 'Noxus',
+  Sejuani: 'Freljord',
+  Senna: 'Shadow Isles',
+  Seraphine: 'Piltover',
+  Sett: 'Ionia',
+  Shaco: 'Runeterra',
+  Shen: 'Ionia',
+  Shyvana: 'Demacia',
+  Singed: 'Zaun',
+  Sion: 'Noxus',
+  Sivir: 'Shurima',
+  Skarner: 'Ixtal',
+  Smolder: 'Runeterra',
+  Sona: 'Demacia',
+  Soraka: 'Targon',
+  Swain: 'Noxus',
+  Sylas: 'Demacia',
+  Syndra: 'Ionia',
+  TahmKench: 'Bilgewater',
+  Taliyah: 'Shurima',
+  Talon: 'Noxus',
+  Taric: 'Targon',
+  Teemo: 'Bandle City',
+  Thresh: 'Shadow Isles',
+  Tristana: 'Bandle City',
+  Trundle: 'Freljord',
+  Tryndamere: 'Freljord',
+  TwistedFate: 'Bilgewater',
+  Twitch: 'Zaun',
+  Udyr: 'Freljord',
+  Urgot: 'Zaun',
+  Varus: 'Ionia',
+  Vayne: 'Demacia',
+  Veigar: 'Bandle City',
+  Velkoz: 'Void',
+  Vex: 'Shadow Isles',
+  Vi: 'Piltover',
+  Viego: 'Shadow Isles',
+  Viktor: 'Zaun',
+  Vladimir: 'Noxus',
+  Volibear: 'Freljord',
+  Warwick: 'Zaun',
+  MonkeyKing: 'Ionia',
+  Xayah: 'Ionia',
+  Xerath: 'Shurima',
+  XinZhao: 'Demacia',
+  Yasuo: 'Ionia',
+  Yone: 'Ionia',
+  Yorick: 'Shadow Isles',
+  Yunara: 'Ionia',
+  Yuumi: 'Bandle City',
+  Zaahen: 'Shurima',
+  Zac: 'Zaun',
+  Zed: 'Ionia',
+  Zeri: 'Zaun',
+  Ziggs: 'Zaun',
+  Zilean: 'Runeterra',
+  Zoe: 'Targon',
+  Zyra: 'Ixtal',
+};
+
+const MIXED_RANGE_CHAMPS = new Set(['Jayce', 'Nidalee', 'Elise', 'Gnar', 'Kayle']);
+
+function stripHtml(text) {
+  return String(text || '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizePosition(pos) {
+  const upper = String(pos || '').toUpperCase();
+  if (upper === 'TOP') return 'Top';
+  if (upper === 'JUNGLE') return 'Jungle';
+  if (upper === 'MIDDLE' || upper === 'MID') return 'Mid';
+  if (upper === 'BOTTOM' || upper === 'BOT' || upper === 'ADC') return 'Bot';
+  if (upper === 'SUPPORT' || upper === 'UTILITY') return 'Support';
+  return null;
+}
+
+function normalizeResource(raw) {
+  const val = String(raw || '').trim().toLowerCase();
+  if (!val || val === 'none' || val === 'manaless') return 'Manaless';
+  if (val === 'mana') return 'Mana';
+  if (val === 'energy') return 'Energy';
+  if (val === 'fury' || val === 'rage' || val === 'ferocity' || val === 'heat' || val === 'grit' || val === 'flow') {
+    return 'Fury';
+  }
+  if (val === 'health' || val === 'bloodwell' || val === 'crimson rush') return 'Health';
+  return 'Other';
+}
+
+function normalizeRangeType(champ) {
+  if (MIXED_RANGE_CHAMPS.has(champ.id)) return 'Mixed';
+  if (champ.attackType === 'MELEE') return 'Melee';
+  if (champ.attackType === 'RANGED') return 'Ranged';
+  return (champ.stats?.attackrange ?? 0) <= 275 ? 'Melee' : 'Ranged';
+}
+
+function extractStatLabels(item) {
+  const labels = new Set();
+  const s = item.stats || {};
+  const desc = stripHtml(item.description || '').toLowerCase();
+  const tags = new Set(item.tags || []);
+
+  if (s.FlatPhysicalDamageMod > 0 || tags.has('Damage')) labels.add('AD');
+  if (s.FlatMagicDamageMod > 0 || tags.has('SpellDamage')) labels.add('AP');
+  if (s.FlatHPPoolMod > 0 || tags.has('Health')) labels.add('HP');
+  if (s.FlatArmorMod > 0 || tags.has('Armor')) labels.add('Armor');
+  if (s.FlatSpellBlockMod > 0 || tags.has('SpellBlock')) labels.add('MR');
+  if (s.FlatCritChanceMod > 0 || tags.has('CriticalStrike')) labels.add('Crit');
+  if (s.PercentAttackSpeedMod > 0 || tags.has('AttackSpeed')) labels.add('Attack Speed');
+  if (s.FlatMPPoolMod > 0 || tags.has('Mana')) labels.add('Mana');
+  if (s.FlatMovementSpeedMod > 0 || s.PercentMovementSpeedMod > 0 || tags.has('Boots') || tags.has('NonbootsMovement')) {
+    labels.add('Move Speed');
+  }
+  if (tags.has('AbilityHaste') || desc.includes('ability haste')) labels.add('Ability Haste');
+  if (desc.includes('lethality')) labels.add('Lethality');
+  if (s.PercentLifeStealMod > 0 || tags.has('LifeSteal') || desc.includes('life steal')) labels.add('Life Steal');
+  if (desc.includes('omnivamp')) labels.add('Omnivamp');
+  if (desc.includes('magic penetration')) labels.add('Magic Pen');
+  if (desc.includes('armor penetration')) labels.add('Armor Pen');
+  if (desc.includes('heal and shield power')) labels.add('Heal & Shield');
+
+  return Array.from(labels);
+}
+
+function classifyItemTier(item) {
+  const tags = new Set(item.tags || []);
+  if (tags.has('Boots')) return 'Boots';
+  if (tags.has('Lane') || (item.goldTotal <= 500 && item.from.length === 0 && item.into.length === 0)) {
+    return 'Starter';
+  }
+  if (item.from.length === 0 && item.goldTotal <= 1300) return 'Basic';
+  if (item.into.length === 0 || item.goldTotal >= 2200) return 'Legendary';
+  return 'Epic';
+}
+
 async function main() {
   const raw = JSON.parse(
     await fs.readFile(path.resolve('src/data/generated/ddragon-raw.json'), 'utf8')
@@ -192,20 +450,58 @@ async function main() {
   if (missingStats.length > 0) {
     throw new Error(`Missing stats for: ${missingStats.map((c) => c.id).join(', ')}`);
   }
+  const missingRegions = raw.champions.filter((c) => !CHAMPION_REGIONS[c.id]);
+  if (missingRegions.length > 0) {
+    throw new Error(`Missing regions for: ${missingRegions.map((c) => c.id).join(', ')}`);
+  }
 
   const champions = raw.champions.map((c) => {
     const [winRate, role, peakBanRate, banEra] = CHAMPION_STATS[c.id];
+    const normalizedPositions = Array.isArray(c.positions)
+      ? Array.from(new Set(c.positions.map(normalizePosition).filter(Boolean)))
+      : [];
+    const positions = normalizedPositions.length > 0 ? normalizedPositions : [role];
+
     return {
       id: c.id,
+      key: c.key,
       name: c.name,
       title: c.title,
       releaseDate: c.releaseDate,
       role,
+      positions,
+      region: CHAMPION_REGIONS[c.id],
+      resource: normalizeResource(c.resource || c.partype),
+      rangeType: normalizeRangeType(c),
+      tags: Array.isArray(c.tags) ? c.tags : [],
       winRate,
       peakBanRate,
       banEra,
     };
   });
+
+  const championDetails = {};
+  for (const c of raw.champions) {
+    championDetails[c.id] = {
+      id: c.id,
+      key: c.key,
+      passive: {
+        name: c.passive?.name || '',
+        description: stripHtml(c.passive?.description || ''),
+        image: c.passive?.image || '',
+      },
+      spells: (c.spells || []).map((sp) => ({
+        key: sp.key,
+        id: sp.id,
+        name: sp.name,
+        description: stripHtml(sp.description || ''),
+        cooldown: Number(sp.cooldown || 0),
+        image: sp.image,
+      })),
+      stats: c.stats,
+      lore: stripHtml(c.lore || c.blurb || ''),
+    };
+  }
 
   // Filter out Blue Essence Urfwick (cost === 150000) from RP cost and sanitize invalid placeholder dates
   const skins = raw.skins
@@ -229,14 +525,42 @@ async function main() {
     })
     .filter((s) => s.releaseDate || s.cost);
 
+  const rawItems = Array.isArray(raw.items) ? raw.items : [];
+  const validItemIds = new Set(rawItems.map((it) => it.id));
+  const items = rawItems.map((it) => {
+    const cleanFrom = (it.from || []).filter((fid) => validItemIds.has(fid));
+    const cleanInto = (it.into || []).filter((iid) => validItemIds.has(iid));
+    const normalized = {
+      ...it,
+      from: cleanFrom,
+      into: cleanInto,
+    };
+    return {
+      id: it.id,
+      name: it.name,
+      goldTotal: it.goldTotal,
+      goldBase: it.goldBase,
+      from: cleanFrom,
+      into: cleanInto,
+      tier: classifyItemTier(normalized),
+      statLabels: extractStatLabels(normalized),
+      plaintext: stripHtml(it.plaintext || ''),
+      image: it.image,
+    };
+  });
+
   const outDir = path.resolve('src/data');
   await fs.writeFile(path.join(outDir, 'champions.json'), JSON.stringify(champions));
+  await fs.writeFile(path.join(outDir, 'champion-details.json'), JSON.stringify(championDetails));
   await fs.writeFile(path.join(outDir, 'skins.json'), JSON.stringify(skins));
+  await fs.writeFile(path.join(outDir, 'items.json'), JSON.stringify(items));
 
   console.log(`Generated src/data/champions.json (${champions.length} champions)`);
+  console.log(`Generated src/data/champion-details.json (${Object.keys(championDetails).length} entries)`);
   console.log(
     `Generated src/data/skins.json (${skins.length} skins, ${skins.filter((s) => s.cost).length} with RP cost)`
   );
+  console.log(`Generated src/data/items.json (${items.length} Summoner's Rift items)`);
 }
 
 main().catch((err) => {

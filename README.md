@@ -1,135 +1,79 @@
 # LoLTrivia
 
-A modern **Higher vs. Lower** trivia web app for **League of Legends**, styled with a dark Hextech aesthetic and powered by official Riot Games **Data Dragon `16.23.1`** resources.
+A Hextech-styled **League of Legends** trivia & party mini-game hub powered by official Riot Games **Data Dragon `16.23.1`** resources.
 
-## Categories
+## Game Modes
 
-| Category | Pool | Comparison |
-| :--- | :--- | :--- |
-| **Champion Release Dates** | 173 Champions | Newer (later) vs. Older (earlier) release date |
-| **Skin Release Dates** | 1,822 Skins | Newer (later) vs. Older (earlier) skin release |
-| **Skin Cost (RP)** | 1,620 Skins | Higher vs. Lower Riot Points price (tier-balanced across 390–3,250 RP) |
-| **Champion Winrate** | 173 Champions | Higher vs. Lower Patch 16.23 Emerald+ Solo Queue winrate |
-| **All-Time Ban Rate** | 173 Champions | Higher vs. Lower historical peak Solo Queue ban rate (with era reveal) |
+### Classic Higher vs. Lower
+- **Champion Release Dates** (173 Champions)
+- **Skin Release Dates** (1,824 Skins)
+- **Skin Cost (RP)** (1,620 Skins across 390–3,250 RP)
+- **Champion Winrate** (Patch 16.23 Emerald+ Solo Queue)
+- **All-Time Ban Rate** (Historical peak Solo Queue ban rates)
 
-## Features
+### Knowledge & Guessing Mini-Games (100% Client-Side)
+- **Ability / Passive Guesser** — Spot the champion from a single Q/W/E/R/Passive icon (with Normal + grayscale/rotated Hard Mode & bonus key guess).
+- **Zoomed Splash Crop** — 4.2× macro splash detective (Champions or Skins) that zooms out and unlocks clues on each miss.
+- **Champion Grid (LoLdle)** — Daily (with shareable emoji grid) & Endless mode comparing Role, Resource, Range, Region, and Release Year.
+- **Shopkeeper's Quiz** — 3 item modes across 202 Summoner's Rift items: Gold Cost, Build Recipe, and Itemdle.
+- **Imposter Kit** — Spot the odd-one-out ability from a kit or outsider skin from a skinline.
+- **Rift Stat Duel** — Head-to-head Higher vs. Lower on Level 1 Move Speed, Attack Range, Base HP, Base AD, Base Armor, and Rank 1 Ult Cooldown.
+- **Quote & Lore Match** — Deduce champions from `[REDACTED]` official lore bios, iconic quotes, and champ-select voice clips.
 
-- **Classic Split-Screen Gameplay** — Full-bleed splash art panels, rolling count-up stat reveals, animated `VS` / result medallion, and smooth 3-panel slide promotions.
-- **Official Centered Artwork** — Uses Riot's official Data Dragon `centered/` splash art with multi-stage fallbacks and background preloading so champions and group skins stay cleanly framed.
-- **Progression & Ranks** — Persistent per-category high scores in `localStorage`, League trivia rank tiers (`Iron` → `Challenger`), and a Game Over recap showing your final matchup and cleared run history.
-- **Keyboard Controls & Audio** — Play with `↑`/`W` (Higher/Newer), `↓`/`S` (Lower/Older), `Enter`/`Space` (Play Again), and `Esc` (Categories), plus toggleable synthesized Web Audio sound effects.
+### Group & Party Arena (Real-Time Rooms + Local Pass-and-Play)
+- **Champion Imposter** — Blind or Decoy Spyfall-style clue rounds + secret voting + optional last-chance champion guess (Online + Local Pass-and-Play).
+- **Hextech Wavelength** — Interactive semicircular spectrum dial where the Psychic names 1 champion clue (Online Co-op/Competitive + Local Pass-and-Play).
+- **Speed Buzzer ("Who's That Champ?")** — Live 5-stage progressive clue race (`Region + Year` → `Role + Resource` → `Ability Icon` → `Zoomed Splash` → `Full Splash`).
+- **Rift Sketch** — Real-time HTML5 canvas drawing game with stroke streaming, flood-fill, progressive word hints, and close-guess detection.
 
 ## Tech Stack
 
 - **Frontend:** React 19, TypeScript, Vite 6, Tailwind CSS v4, Lucide Icons
+- **Party Server:** Single-container Node.js 22 HTTP + WebSockets (`ws`) serving static `dist/` assets + `/ws` rooms on `$PORT` (`8080`)
 - **Artwork & Data:** Riot Games [Data Dragon `16.23.1`](https://ddragon.leagueoflegends.com/cdn/dragontail-16.23.1.tgz)
-- **Containerization:** Multi-stage non-root Docker build (`node:22-alpine` → `nginxinc/nginx-unprivileged:1.27-alpine`), ready for GCP Cloud Run (`$PORT` support + `/healthz`)
 
 ## Getting Started
 
 ### Local Development
-
-Prerequisites: Node.js 20+ and npm.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`.
+Runs Vite (`http://localhost:5173`) and the WebSocket party server (`http://127.0.0.1:8080`, proxied via `/ws` and `/healthz`).
 
-To create a production build:
+### Production Build & Tests
 
 ```bash
+npm test
 npm run build
-npm run preview
+npm start
 ```
 
 ### Docker
-
-**Production (Nginx on port `8080`):**
 
 ```bash
 docker compose up --build -d
 ```
 
-Open `http://localhost:8080` (override the host port with `PORT=3000 docker compose up --build -d`).
-
-**Development (Vite hot reload on port `5173`):**
-
-```bash
-docker compose --profile dev up loltrivia-dev
-```
+Open `http://localhost:8080`.
 
 ## Deploying to GCP Cloud Run + Cloudflare HTTPS (`loltrivia.vendigo.cc`)
 
-The container runs as a non-root unprivileged Nginx server listening on Cloud Run's injected `$PORT` (default `8080`), with HSTS, security headers, SPA fallback, `/healthz` healthchecks, and immutable caching for hashed assets.
+The container runs as a non-root `node:22-alpine` server (`dist-server/index.mjs`) on `$PORT` (`8080`) with security headers, gzip compression, `/healthz`, SPA fallback, and `/ws` party rooms.
 
-### 1. Deploy to Cloud Run
-
-> **Region note:** Use `europe-west1` (Belgium) or `europe-west4` (Netherlands) so you can use free native Cloud Run custom domain mappings with Google-managed HTTPS certificates (`europe-west3` does not support native domain mappings without a Load Balancer).
-
-**Quick direct deploy from source:**
-
-```bash
-gcloud config set project YOUR_GCP_PROJECT_ID
-gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
-
-gcloud run deploy loltrivia \
-  --source . \
-  --region europe-west1 \
-  --port 8080 \
-  --allow-unauthenticated \
-  --cpu 1 \
-  --memory 256Mi \
-  --min-instances 0 \
-  --max-instances 10
-```
-
-**Automated CI/CD via Cloud Build (`cloudbuild.yaml`):**
-
-```bash
-gcloud artifacts repositories create loltrivia \
-  --repository-format=docker \
-  --location=europe-west1
-```
-
-Then connect the GitHub repo in **Cloud Build → Triggers** pointing to `cloudbuild.yaml` (grant the Cloud Build service account `roles/run.admin`, `roles/iam.serviceAccountUser`, and `roles/artifactregistry.writer`).
-
-### 2. Map `loltrivia.vendigo.cc` & Configure Cloudflare HTTPS
-
-1. **Verify domain ownership** for `vendigo.cc` in [Google Search Console](https://search.google.com/search-console) (TXT record in Cloudflare) if not already verified for your GCP account.
-2. **Create the Cloud Run domain mapping:**
-   ```bash
-   gcloud beta run domain-mappings create \
-     --service loltrivia \
-     --domain loltrivia.vendigo.cc \
-     --region europe-west1
-   ```
-3. **Add the DNS record in Cloudflare** (Cloud Run will print the exact `CNAME` target, normally `ghs.googlehosted.com.`):
-   - Type: `CNAME`
-   - Name: `loltrivia`
-   - Target: `ghs.googlehosted.com`
-   - **Proxy status:** Start with **DNS only (grey cloud)** so Google can complete ACME validation and provision the managed TLS certificate!
-4. **Wait for the managed HTTPS certificate to become Active** (typically 5–15 minutes):
-   ```bash
-   gcloud beta run domain-mappings describe \
-     --domain loltrivia.vendigo.cc \
-     --region europe-west1
-   ```
-   Once `CertificateProvisioned` is `True`, `https://loltrivia.vendigo.cc` serves valid end-to-end HTTPS directly from Cloud Run.
-5. **Enable Cloudflare Proxy (optional, recommended for Cloudflare CDN & WAF):**
-   - In Cloudflare **SSL/TLS → Overview**, set encryption mode to **Full (strict)** *(never Flexible, which causes redirect loops)*.
-   - In Cloudflare **SSL/TLS → Edge Certificates**, enable **Always Use HTTPS** and **Automatic HTTPS Rewrites**.
-   - Switch the `loltrivia` CNAME record from **DNS only (grey)** to **Proxied (orange cloud)**.
+Because room state lives in memory with zero external database/Redis dependencies, [cloudbuild.yaml](file:///C:/Users/marce/Documents/Coding/loltrivia/cloudbuild.yaml) configures:
+- `--max-instances=1` and `--concurrency=500` (all friends share one instance for 4-letter room codes)
+- `--min-instances=0` and `--memory=256Mi` (scales to zero when idle)
+- `--timeout=3600` (60-minute WebSocket sessions)
+- **Server-side idle watchdog**: Inactive party rooms warn players and automatically disband + close WebSockets (`4001`) after 15 minutes (10 minutes for solo lobbies) so Cloud Run scales back to zero.
 
 ## Updating Patch Data
 
-To refresh champion and skin metadata from Data Dragon:
-
 ```bash
 npm run fetch-data
-node scripts/build-dataset.mjs
+npm run build-data
 ```
 
 ## Disclaimer

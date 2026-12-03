@@ -16,7 +16,7 @@
 @layer base {
   :root {
     --cursor-hextech-default: url("./assets/cursors/hextech-default.svg") 2 2, auto;
-    --cursor-hextech-pointer: url("./assets/cursors/hextech-pointer.svg") 2 2, pointer;
+    --cursor-hextech-pointer: url("./assets/cursors/hextech-pointer.svg") 3 3, pointer;
   }
 
   html,

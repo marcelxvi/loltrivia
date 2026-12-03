@@ -28,9 +28,10 @@ steps:
       - --ingress=all
       - --cpu=1
       - --memory=256Mi
-      - --concurrency=80
+      - --concurrency=500
+      - --timeout=3600
       - --min-instances=0
-      - --max-instances=10
+      - --max-instances=1
 
 substitutions:
   # europe-west1 (Belgium) and europe-west4 (Netherlands) support native Cloud Run custom domain mappings

@@ -1,0 +1,593 @@
+import { useState } from 'react';
+import { Check, Eye, EyeOff, HelpCircle, RotateCcw, Send, ShieldAlert, Trophy, Users, Vote } from 'lucide-react';
+import { CHAMPIONS, getChampionById } from '../../lib/datasets';
+import { getChampionIconUrl } from '../../lib/ddragon';
+import type {
+  ImposterView,
+  PartyGameAction,
+  PlayerPublic,
+} from '../../shared/partyProtocol';
+import type { ChampionRecord } from '../../types/game';
+import { ChampionPicker } from '../shared/ChampionPicker';
+import { GameShell } from '../shared/GameShell';
+import { SplashImage } from '../SplashImage';
+import { PartyHowToPlay } from './PartyHowToPlay';
+
+interface OnlineImposterProps {
+  mode: 'online';
+  view: ImposterView;
+  players: PlayerPublic[];
+  myPlayerId: string;
+  isHost: boolean;
+  onAction: (action: PartyGameAction) => void;
+  onReturnToLobby: () => void;
+}
+
+interface LocalImposterProps {
+  mode: 'local';
+  soundEnabled: boolean;
+  onToggleSound: () => void;
+  onBackToMenu: () => void;
+}
+
+type ChampionImposterGameProps = OnlineImposterProps | LocalImposterProps;
+
+export function ChampionImposterGame(props: ChampionImposterGameProps) {
+  if (props.mode === 'local') {
+    return <LocalPassPlayImposter {...props} />;
+  }
+  return <OnlineImposter {...props} />;
+}
+
+function OnlineImposter({
+  view,
+  players,
+  myPlayerId,
+  isHost,
+  onAction,
+  onReturnToLobby,
+}: OnlineImposterProps) {
+  const [hideCard, setHideCard] = useState(false);
+  const [clueInput, setClueInput] = useState('');
+
+  const playerMap = new Map(players.map((p) => [p.id, p]));
+  const myChamp = view.myChampionId ? getChampionById(view.myChampionId) : null;
+  const secretChamp = view.secretChampionId
+    ? getChampionById(view.secretChampionId)
+    : null;
+
+  const isMyTurn = view.activeTurnPlayerId === myPlayerId;
+  const hasVoted = view.votedPlayerIds.includes(myPlayerId);
+
+  const handleClueSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = clueInput.trim();
+    if (!cleaned) return;
+    onAction({ game: 'imposter', type: 'SUBMIT_CLUE', clue: cleaned });
+    setClueInput('');
+  };
+
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
+      {/* Secret Role Card */}
+      {view.phase !== 'ROUND_RESULT' && (
+        <div className="rounded-2xl border border-[#C89B3C]/40 bg-[#091428]/90 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs font-bold uppercase tracking-widest text-[#C89B3C]">
+              Round {view.roundNumber} · Secret Card
+            </span>
+            <button
+              type="button"
+              onClick={() => setHideCard((h) => !h)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-semibold text-[#C8C3B8] hover:text-white"
+            >
+              {hideCard ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+              {hideCard ? 'Reveal Card' : 'Hide (Screen Share Safe)'}
+            </button>
+          </div>
+
+          {hideCard ? (
+            <div className="mt-4 rounded-xl border border-dashed border-white/20 bg-[#010A13]/80 py-6 text-center text-sm text-[#A09B8C]">
+              Card hidden. Tap &ldquo;Reveal Card&rdquo; to peek privately.
+            </div>
+          ) : myChamp ? (
+            <div className="mt-4 flex items-center gap-4 rounded-xl border border-[#0AC8B9]/40 bg-[#010A13]/80 p-4">
+              <img
+                src={getChampionIconUrl(myChamp.id)}
+                alt={myChamp.name}
+                className="h-16 w-16 rounded-xl border-2 border-[#C89B3C] object-cover"
+              />
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#0AC8B9]">
+                  Your Champion
+                </p>
+                <h2 className="font-[var(--font-display)] text-2xl font-extrabold text-[#F0E6D2]">
+                  {myChamp.name}
+                </h2>
+                <p className="text-xs text-[#A09B8C]">
+                  {myChamp.positions.join(' / ')} · {myChamp.region}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-4 flex items-center gap-4 rounded-xl border border-red-500/50 bg-red-500/10 p-4">
+              <ShieldAlert className="h-12 w-12 shrink-0 text-red-400" />
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-red-400">
+                  Secret Role
+                </p>
+                <h2 className="font-[var(--font-display)] text-2xl font-extrabold text-[#F0E6D2]">
+                  YOU ARE THE IMPOSTER
+                </h2>
+                <p className="text-xs text-[#C8C3B8]">
+                  Listen carefully to everyone&apos;s clues and blend in without getting voted out!
+                </p>
+              </div>
+            </div>
+          )}
+
+          {view.phase === 'ROLE_REVEAL' && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs text-[#A09B8C]">
+                Ready: {view.readyPlayerIds.length}/{players.length}
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => onAction({ game: 'imposter', type: 'READY_TOGGLE' })}
+                  className={`rounded-xl px-4 py-2 text-xs font-bold uppercase tracking-wider transition ${
+                    view.myReady
+                      ? 'border border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                      : 'bg-gradient-to-r from-[#C89B3C] to-[#A67C2E] text-[#010A13]'
+                  }`}
+                >
+                  {view.myReady ? 'Ready ✓' : "I've Seen My Card"}
+                </button>
+                {isHost && (
+                  <button
+                    type="button"
+                    onClick={() => onAction({ game: 'imposter', type: 'START_CLUES' })}
+                    className="rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-[#F0E6D2] hover:bg-white/15"
+                  >
+                    Start Clues Now
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Clue Board & Turn Input */}
+      {(view.phase === 'CLUE_TURN' || view.phase === 'VOTING' || view.phase === 'IMPOSTER_GUESS') && (
+        <div className="rounded-2xl border border-white/10 bg-[#091428]/85 p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-[#F0E6D2]">
+              Clues (Round {view.currentClueRound}/{view.totalClueRounds})
+            </h3>
+            {view.activeTurnPlayerId && (
+              <span className="rounded-full border border-[#0AC8B9]/40 bg-[#0AC8B9]/10 px-3 py-1 text-xs font-semibold text-[#0AC8B9]">
+                Turn: {playerMap.get(view.activeTurnPlayerId)?.nickname}
+              </span>
+            )}
+          </div>
+
+          {view.clues.length > 0 ? (
+            <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {view.clues.map((c, idx) => (
+                <div
+                  key={`${c.playerId}-${c.round}-${idx}`}
+                  className="flex items-center justify-between rounded-xl border border-white/10 bg-[#010A13]/75 px-3.5 py-2.5 text-sm"
+                >
+                  <span className="text-xs font-semibold text-[#A09B8C]">
+                    {playerMap.get(c.playerId)?.nickname} (R{c.round})
+                  </span>
+                  <span className="font-bold text-[#F0E6D2]">“{c.clue}”</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="mb-4 text-xs text-[#7E7A6E]">No clues submitted yet.</p>
+          )}
+
+          {view.phase === 'CLUE_TURN' && isMyTurn && (
+            <form onSubmit={handleClueSubmit} className="flex gap-2">
+              <input
+                type="text"
+                maxLength={28}
+                value={clueInput}
+                onChange={(e) => setClueInput(e.target.value)}
+                placeholder="Type your 1-word clue..."
+                autoFocus
+                className="flex-1 rounded-xl border border-[#0AC8B9]/50 bg-[#010A13] px-4 py-2.5 text-sm text-[#F0E6D2] focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#0AC8B9] to-[#0891B2] px-5 py-2.5 text-xs font-extrabold uppercase tracking-wider text-[#010A13]"
+              >
+                <Send className="h-3.5 w-3.5" /> Send
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+
+      {/* Voting Grid */}
+      {view.phase === 'VOTING' && (
+        <div className="rounded-2xl border border-[#EF4444]/35 bg-[#091428]/90 p-5">
+          <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-[#EF4444]">
+            <Vote className="h-4 w-4" /> Vote Out the Imposter ({view.votedPlayerIds.length}/{players.length})
+          </h3>
+          <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {players.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                disabled={hasVoted}
+                onClick={() =>
+                  onAction({
+                    game: 'imposter',
+                    type: 'CAST_VOTE',
+                    targetPlayerId: p.id,
+                  })
+                }
+                className="flex flex-col items-center gap-2 rounded-xl border border-white/15 bg-[#010A13]/80 p-3 transition hover:border-[#EF4444] disabled:opacity-60"
+              >
+                <img
+                  src={getChampionIconUrl(p.avatarChampId)}
+                  alt={p.nickname}
+                  className="h-11 w-11 rounded-lg object-cover"
+                />
+                <span className="truncate text-xs font-bold text-[#F0E6D2]">
+                  {p.nickname}
+                </span>
+                {view.votedPlayerIds.includes(p.id) && (
+                  <span className="text-[10px] font-semibold text-emerald-400">Voted ✓</span>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Imposter Last-Chance Guess */}
+      {view.phase === 'IMPOSTER_GUESS' && (
+        <div className="rounded-2xl border border-[#C89B3C]/50 bg-[#091428]/95 p-5 text-center">
+          <p className="text-xs font-bold uppercase tracking-widest text-[#C89B3C]">
+            Imposter Caught!
+          </p>
+          <h3 className="mt-1 font-[var(--font-display)] text-xl font-bold text-[#F0E6D2]">
+            {playerMap.get(view.accusedPlayerId ?? '')?.nickname} gets one last shot to guess the champion!
+          </h3>
+          {view.myRole === 'imposter' ? (
+            <div className="mx-auto mt-4 max-w-md">
+              <ChampionPicker
+                onSelect={(champ) =>
+                  onAction({
+                    game: 'imposter',
+                    type: 'IMPOSTER_GUESS_CHAMP',
+                    champId: champ.id,
+                  })
+                }
+                placeholder="Guess the secret champion to steal the win!"
+              />
+            </div>
+          ) : (
+            <p className="mt-2 text-xs text-[#A09B8C]">
+              Waiting for the caught Imposter&apos;s final guess...
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Round Result */}
+      {view.phase === 'ROUND_RESULT' && (
+        <div className="rounded-2xl border border-[#C89B3C]/45 bg-[#091428]/95 p-6 text-center">
+          <p
+            className={`text-xs font-bold uppercase tracking-[0.18em] ${
+              view.winner === 'crew' ? 'text-emerald-400' : 'text-red-400'
+            }`}
+          >
+            {view.winner === 'crew' ? 'Crew Victory!' : 'Imposter Victory!'}
+          </p>
+          {secretChamp && (
+            <div className="mt-4 flex items-center justify-center gap-3">
+              <img
+                src={getChampionIconUrl(secretChamp.id)}
+                alt={secretChamp.name}
+                className="h-14 w-14 rounded-xl border-2 border-[#C89B3C] object-cover"
+              />
+              <div className="text-left">
+                <p className="text-xs text-[#A09B8C]">Secret Champion</p>
+                <p className="font-[var(--font-display)] text-2xl font-bold text-[#F0E6D2]">
+                  {secretChamp.name}
+                </p>
+              </div>
+            </div>
+          )}
+
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {(view.imposterIds ?? []).map((id) => (
+              <span
+                key={id}
+                className="rounded-full border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-bold text-red-200"
+              >
+                Imposter: {playerMap.get(id)?.nickname}
+              </span>
+            ))}
+          </div>
+
+          <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {players.map((p) => (
+              <div
+                key={p.id}
+                className="rounded-xl border border-white/10 bg-[#010A13]/70 p-2.5 text-xs"
+              >
+                <p className="truncate font-bold text-[#F0E6D2]">{p.nickname}</p>
+                <p className="font-[var(--font-mono)] text-sm font-bold text-[#C89B3C]">
+                  {p.score} pts
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {isHost && (
+            <div className="mt-5 flex justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => onAction({ game: 'imposter', type: 'NEXT_ROUND' })}
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#C89B3C] to-[#A67C2E] px-5 py-2.5 text-xs font-extrabold uppercase tracking-wider text-[#010A13]"
+              >
+                <RotateCcw className="h-4 w-4" /> Next Round
+              </button>
+              <button
+                type="button"
+                onClick={onReturnToLobby}
+                className="rounded-xl border border-white/15 bg-white/5 px-5 py-2.5 text-xs font-bold text-[#F0E6D2]"
+              >
+                Back to Lobby
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------- Local Pass-and-Play Imposter ----------------
+function LocalPassPlayImposter({
+  soundEnabled,
+  onToggleSound,
+  onBackToMenu,
+}: LocalImposterProps) {
+  const [showIntro, setShowIntro] = useState(true);
+  const [showRulesModal, setShowRulesModal] = useState(false);
+  const [playerCount, setPlayerCount] = useState(4);
+  const [imposterCount, setImposterCount] = useState(1);
+  const [decoyMode, setDecoyMode] = useState(false);
+  const [phase, setPhase] = useState<'setup' | 'pass' | 'discuss' | 'reveal'>('setup');
+  const [secretChamp, setSecretChamp] = useState<ChampionRecord>(CHAMPIONS[0]);
+  const [decoyChamp, setDecoyChamp] = useState<ChampionRecord>(CHAMPIONS[1]);
+  const [imposterIdxSet, setImposterIdxSet] = useState<Set<number>>(new Set());
+  const [cursor, setCursor] = useState(0);
+  const [revealedCard, setRevealedCard] = useState(false);
+
+  const startLocalGame = () => {
+    const secret = CHAMPIONS[Math.floor(Math.random() * CHAMPIONS.length)];
+    const sameRole = CHAMPIONS.filter(
+      (c) => c.id !== secret.id && c.role === secret.role
+    );
+    const decoyPool = sameRole.length > 0 ? sameRole : CHAMPIONS;
+    const decoy = decoyPool[Math.floor(Math.random() * decoyPool.length)];
+
+    const indices = Array.from({ length: playerCount }, (_, i) => i);
+    for (let i = indices.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [indices[i], indices[j]] = [indices[j], indices[i]];
+    }
+
+    setSecretChamp(secret);
+    setDecoyChamp(decoy);
+    setImposterIdxSet(new Set(indices.slice(0, imposterCount)));
+    setCursor(0);
+    setRevealedCard(false);
+    setPhase('pass');
+  };
+
+  const isCurrentImposter = imposterIdxSet.has(cursor);
+
+  return (
+    <GameShell
+      title="Champion Imposter · Pass & Play"
+      subtitle="Pass one phone or laptop around the group"
+      accentColor="#EF4444"
+      soundEnabled={soundEnabled}
+      onToggleSound={onToggleSound}
+      onBackToMenu={onBackToMenu}
+      rightSlot={
+        <button
+          type="button"
+          onClick={() => setShowRulesModal(true)}
+          className="inline-flex items-center gap-1 rounded-full border border-[#C89B3C]/35 bg-white/5 px-3 py-1 text-xs font-semibold text-[#C89B3C] hover:border-[#C89B3C]"
+        >
+          <HelpCircle className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Rules</span>
+        </button>
+      }
+    >
+      {showIntro ? (
+        <div className="flex flex-1 items-center py-4">
+          <PartyHowToPlay
+            gameId="imposter"
+            mode="local-intro"
+            onContinueLocal={() => setShowIntro(false)}
+          />
+        </div>
+      ) : (
+      <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center py-4">
+        {phase === 'setup' && (
+          <div className="rounded-2xl border border-[#C89B3C]/35 bg-[#091428]/90 p-6 space-y-4">
+            <h2 className="flex items-center gap-2 font-[var(--font-display)] text-xl font-bold text-[#F0E6D2]">
+              <Users className="h-5 w-5 text-[#EF4444]" /> Pass &amp; Play Setup
+            </h2>
+            <label className="block space-y-1 text-xs">
+              <span className="text-[#A09B8C]">Players: {playerCount}</span>
+              <input
+                type="range"
+                min={3}
+                max={8}
+                value={playerCount}
+                onChange={(e) => setPlayerCount(Number(e.target.value))}
+                className="w-full accent-[#C89B3C]"
+              />
+            </label>
+            <label className="block space-y-1 text-xs">
+              <span className="text-[#A09B8C]">Imposters</span>
+              <select
+                value={imposterCount}
+                onChange={(e) => setImposterCount(Number(e.target.value))}
+                className="w-full rounded-xl border border-white/15 bg-[#010A13] p-2.5 text-sm text-[#F0E6D2]"
+              >
+                <option value={1}>1 Imposter</option>
+                {playerCount >= 5 && <option value={2}>2 Imposters</option>}
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-xs text-[#C8C3B8]">
+              <input
+                type="checkbox"
+                checked={decoyMode}
+                onChange={(e) => setDecoyMode(e.target.checked)}
+              />
+              Decoy Champion Mode (Imposter gets a similar role champion instead of Blind)
+            </label>
+            <button
+              type="button"
+              onClick={startLocalGame}
+              className="w-full rounded-xl bg-gradient-to-r from-[#C89B3C] to-[#A67C2E] py-3 text-sm font-extrabold uppercase tracking-wider text-[#010A13]"
+            >
+              Deal Role Cards
+            </button>
+          </div>
+        )}
+
+        {phase === 'pass' && (
+          <div className="rounded-2xl border border-[#C89B3C]/40 bg-[#091428]/95 p-6 text-center">
+            <p className="text-xs font-bold uppercase tracking-widest text-[#C89B3C]">
+              Player {cursor + 1} of {playerCount}
+            </p>
+            {!revealedCard ? (
+              <div className="mt-5 space-y-4">
+                <p className="text-sm text-[#C8C3B8]">
+                  Hand the device to <strong className="text-white">Player {cursor + 1}</strong>.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setRevealedCard(true)}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#0AC8B9] px-6 py-3 text-sm font-extrabold text-[#010A13]"
+                >
+                  <Eye className="h-4 w-4" /> Tap to Reveal Role
+                </button>
+              </div>
+            ) : (
+              <div className="mt-5 space-y-4">
+                {!isCurrentImposter || decoyMode ? (
+                  <div className="rounded-xl border border-[#0AC8B9]/40 bg-[#010A13] p-4">
+                    <img
+                      src={getChampionIconUrl(
+                        isCurrentImposter ? decoyChamp.id : secretChamp.id
+                      )}
+                      alt="Champion"
+                      className="mx-auto h-16 w-16 rounded-xl border-2 border-[#C89B3C]"
+                    />
+                    <p className="mt-2 font-[var(--font-display)] text-2xl font-bold text-[#F0E6D2]">
+                      {isCurrentImposter ? decoyChamp.name : secretChamp.name}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-red-500/50 bg-red-500/15 p-5">
+                    <ShieldAlert className="mx-auto h-10 w-10 text-red-400" />
+                    <p className="mt-2 font-[var(--font-display)] text-2xl font-bold text-red-200">
+                      YOU ARE THE IMPOSTER
+                    </p>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRevealedCard(false);
+                    if (cursor + 1 >= playerCount) setPhase('discuss');
+                    else setCursor((c) => c + 1);
+                  }}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C89B3C] to-[#A67C2E] py-3 text-sm font-extrabold uppercase tracking-wider text-[#010A13]"
+                >
+                  <Check className="h-4 w-4" />
+                  {cursor + 1 >= playerCount ? 'Hide & Start Discussion' : 'Hide & Pass Device'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {phase === 'discuss' && (
+          <div className="rounded-2xl border border-[#C89B3C]/40 bg-[#091428]/95 p-6 text-center space-y-4">
+            <h2 className="font-[var(--font-display)] text-2xl font-bold text-[#F0E6D2]">
+              Give Clues &amp; Vote!
+            </h2>
+            <p className="text-sm text-[#A09B8C]">
+              Go around the circle saying 1 word each, then vote on who the Imposter is.
+            </p>
+            <button
+              type="button"
+              onClick={() => setPhase('reveal')}
+              className="w-full rounded-xl bg-[#EF4444] py-3 text-sm font-extrabold uppercase tracking-wider text-white"
+            >
+              Reveal Imposter &amp; Champion
+            </button>
+          </div>
+        )}
+
+        {phase === 'reveal' && (
+          <div className="overflow-hidden rounded-2xl border border-[#C89B3C]/45 bg-[#091428]/95 text-center">
+            <div className="relative h-44 w-full">
+              <SplashImage
+                champId={secretChamp.id}
+                alt={secretChamp.name}
+                className="h-full w-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#091428] via-transparent to-transparent" />
+            </div>
+            <div className="p-6 space-y-3">
+              <p className="text-xs font-bold uppercase tracking-widest text-[#C89B3C]">
+                Secret Champion
+              </p>
+              <h2 className="font-[var(--font-display)] text-3xl font-extrabold text-[#F0E6D2]">
+                {secretChamp.name}
+              </h2>
+              <p className="inline-flex items-center gap-1.5 rounded-full border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-bold text-red-200">
+                <Trophy className="h-3.5 w-3.5" />
+                Imposter(s): {Array.from(imposterIdxSet).map((i) => `Player ${i + 1}`).join(', ')}
+              </p>
+              <button
+                type="button"
+                onClick={() => setPhase('setup')}
+                className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C89B3C] to-[#A67C2E] py-3 text-sm font-extrabold uppercase tracking-wider text-[#010A13]"
+              >
+                <RotateCcw className="h-4 w-4" /> Play Another Round
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+      )}
+      {showRulesModal && (
+        <PartyHowToPlay
+          gameId="imposter"
+          mode="modal"
+          onCloseModal={() => setShowRulesModal(false)}
+        />
+      )}
+    </GameShell>
+  );
+}
