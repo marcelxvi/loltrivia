@@ -19,10 +19,9 @@ import {
   TrendingUp,
   Trophy,
   Users,
-  Volume2,
-  VolumeX,
   Zap,
 } from 'lucide-react';
+import { AudioControls } from './shared/AudioControls';
 import { CATEGORIES, prefetchSkinsData } from '../lib/categories';
 import { prefetchGameDatasets } from '../lib/datasets';
 import { DDRAGON_VERSION, DRAGONTAIL_TARBALL_URL } from '../lib/ddragon';
@@ -165,18 +164,11 @@ export function CategoryHub({
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={onToggleSound}
-              aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
-              className="flex h-10 w-10 touch-manipulation items-center justify-center rounded-full border border-[#C89B3C]/30 bg-[#091428]/90 text-[#C89B3C] transition hover:border-[#C89B3C]/70 hover:bg-[#091428] hover:text-[#F0E6D2]"
-            >
-              {soundEnabled ? (
-                <Volume2 className="h-4 w-4" />
-              ) : (
-                <VolumeX className="h-4 w-4 text-[#A09B8C]" />
-              )}
-            </button>
+            <AudioControls
+              soundEnabled={soundEnabled}
+              onToggleSound={onToggleSound}
+              size="md"
+            />
           </div>
         </header>
 

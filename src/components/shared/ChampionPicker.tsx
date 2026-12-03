@@ -1,55 +1,9 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Search } from 'lucide-react';
+import { normalizeChampionQuery, searchChampions } from '../../lib/championSearch';
 import { CHAMPIONS } from '../../lib/datasets';
 import { getChampionIconUrl } from '../../lib/ddragon';
 import type { ChampionRecord } from '../../types/game';
-
-const ALIASES: Record<string, string[]> = {
-  AurelionSol: ['asol'],
-  Belveth: ['bel', 'belveth'],
-  Chogath: ['cho', 'chogath'],
-  DrMundo: ['mundo'],
-  Evelynn: ['eve'],
-  Ezreal: ['ez'],
-  Fiddlesticks: ['fiddle', 'fidd'],
-  Gangplank: ['gp'],
-  JarvanIV: ['j4', 'jarvan'],
-  Kaisa: ['kaisa'],
-  Kassadin: ['kass'],
-  Katarina: ['kat'],
-  Khazix: ['k6', 'kha'],
-  KogMaw: ['kog'],
-  KSante: ['ksante'],
-  Leblanc: ['lb'],
-  LeeSin: ['lee'],
-  Malphite: ['malph'],
-  MasterYi: ['yi'],
-  MissFortune: ['mf'],
-  MonkeyKing: ['wukong', 'wu'],
-  Mordekaiser: ['morde'],
-  Nautilus: ['naut'],
-  Nidalee: ['nid'],
-  Nunu: ['nunu', 'willump'],
-  Orianna: ['ori'],
-  Pantheon: ['panth'],
-  RekSai: ['rek', 'reksai'],
-  Renata: ['renata', 'glasc'],
-  Sejuani: ['sej'],
-  Seraphine: ['sera'],
-  TahmKench: ['tk', 'tahm'],
-  Tristana: ['trist'],
-  Tryndamere: ['trynd'],
-  TwistedFate: ['tf'],
-  Velkoz: ['vel', 'velkoz'],
-  Vladimir: ['vlad'],
-  Volibear: ['voli'],
-  Warwick: ['ww'],
-  XinZhao: ['xin'],
-};
-
-function normalizeQuery(str: string): string {
-  return str.toLowerCase().replace(/[^a-z0-9]/g, '');
-}
 
 interface ChampionPickerProps {
   onSelect: (champion: ChampionRecord) => void;
@@ -74,32 +28,12 @@ export function ChampionPicker({
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const results = useMemo(() => {
-    const q = normalizeQuery(query);
+    const q = normalizeChampionQuery(query);
     const pool = disabledIds
       ? CHAMPIONS.filter((c) => !disabledIds.has(c.id))
       : CHAMPIONS;
 
-    if (!q) {
-      return pool.slice(0, 8);
-    }
-
-    const startsWith: ChampionRecord[] = [];
-    const contains: ChampionRecord[] = [];
-
-    for (const champ of pool) {
-      const normName = normalizeQuery(champ.name);
-      const normId = normalizeQuery(champ.id);
-      const aliases = ALIASES[champ.id] ?? [];
-      const aliasMatch = aliases.some((a) => a.startsWith(q) || a === q);
-
-      if (normName.startsWith(q) || normId.startsWith(q) || aliasMatch) {
-        startsWith.push(champ);
-      } else if (normName.includes(q) || normId.includes(q)) {
-        contains.push(champ);
-      }
-    }
-
-    return [...startsWith, ...contains].slice(0, 10);
+    return searchChampions(pool, query, q ? 10 : 8);
   }, [query, disabledIds]);
 
   const handleChoose = (champ: ChampionRecord) => {

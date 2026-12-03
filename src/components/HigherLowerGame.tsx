@@ -6,10 +6,9 @@ import {
   ChevronUp,
   Flame,
   Trophy,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
+import { AudioControls } from './shared/AudioControls';
 import {
   ensureCategoryPool,
   getCachedCategoryPool,
@@ -305,18 +304,11 @@ export function HigherLowerGame({
 
         {/* Right HUD: Sound + Best + Streak */}
         <div className="pointer-events-auto flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onToggleSound}
-            aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
-            className="flex h-10 w-10 touch-manipulation items-center justify-center rounded-full border border-white/20 bg-[#010A13]/88 text-[#C89B3C] shadow-lg transition hover:border-[#C89B3C]/65 hover:text-[#F0E6D2] active:scale-95"
-          >
-            {soundEnabled ? (
-              <Volume2 className="h-4 w-4" />
-            ) : (
-              <VolumeX className="h-4 w-4 text-[#A09B8C]" />
-            )}
-          </button>
+          <AudioControls
+            soundEnabled={soundEnabled}
+            onToggleSound={onToggleSound}
+            size="md"
+          />
 
           <div className="flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/20 bg-[#010A13]/88 px-3 py-1.5 shadow-lg">
             <Trophy className="h-3.5 w-3.5 text-[#C89B3C]" />

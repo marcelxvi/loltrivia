@@ -4,7 +4,15 @@ const HIGH_SCORES_KEY = 'loltrivia_high_scores_v1';
 const MINI_SCORES_KEY = 'loltrivia_mini_scores_v1';
 const DAILY_GRID_KEY = 'loltrivia_daily_grid_v1';
 const SOUND_KEY = 'loltrivia_sound_enabled_v1';
+const MUSIC_KEY = 'loltrivia_music_enabled_v1';
+const SFX_VOLUME_KEY = 'loltrivia_sfx_volume_v1';
+const MUSIC_VOLUME_KEY = 'loltrivia_music_volume_v1';
 const PROFILE_KEY = 'loltrivia_player_profile_v1';
+
+function clampUnit(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(1, n));
+}
 
 export type HighScoreMap = Partial<Record<CategoryId, number>>;
 export type MiniScoreMap = Partial<Record<KnowledgeGameId, number>>;
@@ -100,6 +108,61 @@ export function loadSoundEnabled(): boolean {
 export function saveSoundEnabled(enabled: boolean): void {
   try {
     localStorage.setItem(SOUND_KEY, String(enabled));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadMusicEnabled(): boolean {
+  try {
+    const raw = localStorage.getItem(MUSIC_KEY);
+    return raw === null ? true : raw === 'true';
+  } catch {
+    return true;
+  }
+}
+
+export function saveMusicEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(MUSIC_KEY, String(enabled));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadSfxVolume(): number {
+  try {
+    const raw = localStorage.getItem(SFX_VOLUME_KEY);
+    if (raw === null) return 0.8;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? clampUnit(parsed) : 0.8;
+  } catch {
+    return 0.8;
+  }
+}
+
+export function saveSfxVolume(vol: number): void {
+  try {
+    localStorage.setItem(SFX_VOLUME_KEY, String(clampUnit(vol)));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadMusicVolume(): number {
+  try {
+    const raw = localStorage.getItem(MUSIC_VOLUME_KEY);
+    if (raw === null) return 0.35;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? clampUnit(parsed) : 0.35;
+  } catch {
+    return 0.35;
+  }
+}
+
+export function saveMusicVolume(vol: number): void {
+  try {
+    localStorage.setItem(MUSIC_VOLUME_KEY, String(clampUnit(vol)));
   } catch {
     // Ignore
   }

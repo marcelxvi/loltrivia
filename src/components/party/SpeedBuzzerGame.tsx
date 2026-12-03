@@ -1,7 +1,16 @@
-import { useEffect, useState } from 'react';
-import { Check, Clock, Trophy, Zap } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Clock, Trophy, Zap } from 'lucide-react';
 import { getChampionById } from '../../lib/datasets';
 import { getChampionIconUrl } from '../../lib/ddragon';
+import {
+  playClickSound,
+  playCorrectSound,
+  playCountdownTickSound,
+  playPhaseStartSound,
+  playTimeUpSound,
+  playVictoryFanfareSound,
+  playWrongSound,
+} from '../../lib/sound';
 import type {
   PartyGameAction,
   PlayerPublic,
@@ -9,11 +18,14 @@ import type {
 } from '../../shared/partyProtocol';
 import { ChampionPicker } from '../shared/ChampionPicker';
 import { SplashImage } from '../SplashImage';
+import { PartyLeaderboard, type LeaderboardPlayerMeta } from './PartyLeaderboard';
 
 interface SpeedBuzzerGameProps {
   view: SpeedBuzzerView;
   players: PlayerPublic[];
+  myPlayerId: string;
   isHost: boolean;
+  soundEnabled: boolean;
   onAction: (action: PartyGameAction) => void;
   onReturnToLobby: () => void;
 }
@@ -21,17 +33,98 @@ interface SpeedBuzzerGameProps {
 export function SpeedBuzzerGame({
   view,
   players,
+  myPlayerId,
   isHost,
+  soundEnabled,
   onAction,
   onReturnToLobby,
 }: SpeedBuzzerGameProps) {
   const [now, setNow] = useState(() => Date.now());
+  const prevPhaseRef = useRef(view.phase);
+  const prevSecondsRef = useRef(view.stageSecondsLeft);
+  const prevStageRef = useRef(view.clues.stage);
+  const prevSolvedRef = useRef(view.mySolved);
+  const prevLockoutRef = useRef(view.myLockoutUntil);
 
   useEffect(() => {
     if (view.myLockoutUntil <= Date.now()) return;
     const id = window.setInterval(() => setNow(Date.now()), 200);
     return () => window.clearInterval(id);
   }, [view.myLockoutUntil]);
+
+  // Trigger audio cues on phase, timer, solve, and lockout transitions
+  useEffect(() => {
+    const prevPhase = prevPhaseRef.current;
+    const prevSeconds = prevSecondsRef.current;
+    const prevStage = prevStageRef.current;
+    const prevSolved = prevSolvedRef.current;
+    const prevLockout = prevLockoutRef.current;
+
+    prevPhaseRef.current = view.phase;
+    prevSecondsRef.current = view.stageSecondsLeft;
+    prevStageRef.current = view.clues.stage;
+    prevSolvedRef.current = view.mySolved;
+    prevLockoutRef.current = view.myLockoutUntil;
+
+    if (!prevSolved && view.mySolved) {
+      playCorrectSound(3, soundEnabled);
+    }
+    if (view.myLockoutUntil > prevLockout) {
+      playWrongSound(soundEnabled);
+    }
+
+    if (prevPhase !== view.phase) {
+      if (view.phase === 'ACTIVE_ROUND') {
+        playPhaseStartSound(soundEnabled);
+      } else if (view.phase === 'ROUND_REVEAL' && !view.mySolved) {
+        playTimeUpSound(soundEnabled);
+      } else if (view.phase === 'FINAL_PODIUM') {
+        playVictoryFanfareSound(soundEnabled);
+      }
+      return;
+    }
+
+    if (view.phase === 'ACTIVE_ROUND' && view.clues.stage > prevStage) {
+      playClickSound(soundEnabled);
+      return;
+    }
+
+    if (view.stageSecondsLeft !== prevSeconds) {
+      if (view.phase === 'COUNTDOWN' && view.stageSecondsLeft >= 1) {
+        playCountdownTickSound(view.stageSecondsLeft, soundEnabled);
+      } else if (
+        view.phase === 'ACTIVE_ROUND' &&
+        view.clues.stage === 5 &&
+        !view.mySolved &&
+        view.stageSecondsLeft <= 5 &&
+        view.stageSecondsLeft >= 1
+      ) {
+        playCountdownTickSound(view.stageSecondsLeft, soundEnabled);
+      }
+    }
+  }, [
+    view.phase,
+    view.stageSecondsLeft,
+    view.clues.stage,
+    view.mySolved,
+    view.myLockoutUntil,
+    soundEnabled,
+  ]);
+
+  const leaderboardMeta = useMemo(() => {
+    const meta: Record<string, LeaderboardPlayerMeta> = {};
+    for (const p of players) {
+      const solved = view.solvedPlayerIds.includes(p.id);
+      meta[p.id] = {
+        badge: solved ? 'Solved' : undefined,
+        badgeTone: solved ? 'emerald' : 'muted',
+        checkmark: solved,
+        highlighted: solved,
+        roundDelta: view.roundPoints[p.id] ?? null,
+      };
+    }
+    return meta;
+  }, [players, view.solvedPlayerIds, view.roundPoints]);
 
   const lockoutLeft = Math.max(0, Math.ceil((view.myLockoutUntil - now) / 1000));
   const answerChamp = view.answerChampId
@@ -215,49 +308,13 @@ export function SpeedBuzzerGame({
         </div>
       </div>
 
-      {/* Live Buzz Feed & Scoreboard */}
-      <div className="rounded-2xl border border-white/10 bg-[#091428]/85 p-5 lg:col-span-4">
-        <h3 className="mb-3 text-xs font-bold uppercase tracking-widest text-[#C89B3C]">
-          Live Scoreboard
-        </h3>
-        <div className="space-y-2">
-          {[...players]
-            .sort((a, b) => b.score - a.score)
-            .map((p) => {
-              const solved = view.solvedPlayerIds.includes(p.id);
-              const delta = view.roundPoints[p.id];
-              return (
-                <div
-                  key={p.id}
-                  className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${
-                    solved
-                      ? 'border-emerald-400/50 bg-emerald-500/15'
-                      : 'border-white/10 bg-[#010A13]/75'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <img
-                      src={getChampionIconUrl(p.avatarChampId)}
-                      alt={p.nickname}
-                      className="h-7 w-7 rounded-md object-cover"
-                    />
-                    <span className="truncate font-bold text-[#F0E6D2]">
-                      {p.nickname}
-                    </span>
-                    {solved && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />}
-                  </div>
-                  <div className="text-right font-[var(--font-mono)]">
-                    <span className="font-bold text-[#C89B3C]">{p.score}</span>
-                    {delta ? (
-                      <span className="ml-1 text-[10px] text-emerald-300">
-                        +{delta}
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-              );
-            })}
-        </div>
+      {/* Live Leaderboard */}
+      <div className="lg:col-span-4">
+        <PartyLeaderboard
+          players={players}
+          myPlayerId={myPlayerId}
+          playerMeta={leaderboardMeta}
+        />
       </div>
     </div>
   );

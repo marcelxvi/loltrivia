@@ -9,6 +9,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { usePartyRoom } from '../../hooks/usePartyRoom';
+import { useBackgroundMusic } from '../../lib/bgm';
 import { loadPlayerProfile, savePlayerProfile } from '../../lib/storage';
 import type { PartyGameId } from '../../types/game';
 import { GameShell } from '../shared/GameShell';
@@ -24,6 +25,8 @@ interface PartyArenaViewProps {
   initialRoomCode?: string;
   soundEnabled: boolean;
   onToggleSound: () => void;
+  musicEnabled: boolean;
+  onToggleMusic: () => void;
   onBackToMenu: () => void;
   onLaunchLocal: (game: 'imposter' | 'wavelength') => void;
 }
@@ -32,6 +35,8 @@ export function PartyArenaView({
   initialRoomCode,
   soundEnabled,
   onToggleSound,
+  musicEnabled,
+  onToggleMusic,
   onBackToMenu,
   onLaunchLocal,
 }: PartyArenaViewProps) {
@@ -71,6 +76,9 @@ export function PartyArenaView({
     party.roomState && party.myPlayerId && party.roomState.hostId === party.myPlayerId
   );
 
+  const bgmActive = Boolean(party.roomState);
+  useBackgroundMusic(bgmActive, musicEnabled);
+
   return (
     <GameShell
       title="LoLTrivia Party Arena"
@@ -82,6 +90,8 @@ export function PartyArenaView({
       accentColor="#0AC8B9"
       soundEnabled={soundEnabled}
       onToggleSound={onToggleSound}
+      musicEnabled={musicEnabled}
+      onToggleMusic={onToggleMusic}
       onBackToMenu={handleExit}
       rightSlot={
         party.roomState && (
@@ -308,6 +318,7 @@ export function PartyArenaView({
           players={party.roomState.players}
           myPlayerId={party.myPlayerId}
           isHost={isHost}
+          soundEnabled={soundEnabled}
           onAction={party.sendGameAction}
           onReturnToLobby={party.returnToLobby}
         />
@@ -318,6 +329,7 @@ export function PartyArenaView({
           players={party.roomState.players}
           myPlayerId={party.myPlayerId}
           isHost={isHost}
+          soundEnabled={soundEnabled}
           onAction={party.sendGameAction}
           onReturnToLobby={party.returnToLobby}
         />
@@ -325,7 +337,9 @@ export function PartyArenaView({
         <SpeedBuzzerGame
           view={party.roomState.gameView}
           players={party.roomState.players}
+          myPlayerId={party.myPlayerId}
           isHost={isHost}
+          soundEnabled={soundEnabled}
           onAction={party.sendGameAction}
           onReturnToLobby={party.returnToLobby}
         />
@@ -335,6 +349,7 @@ export function PartyArenaView({
           players={party.roomState.players}
           myPlayerId={party.myPlayerId}
           isHost={isHost}
+          soundEnabled={soundEnabled}
           onAction={party.sendGameAction}
           onReturnToLobby={party.returnToLobby}
           subscribeCanvasEvents={party.subscribeCanvasEvents}

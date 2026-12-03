@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Clock,
   Eraser,
@@ -9,12 +9,22 @@ import {
   Trophy,
   Undo2,
 } from 'lucide-react';
+import {
+  playCloseGuessSound,
+  playCorrectSound,
+  playCountdownTickSound,
+  playPhaseStartSound,
+  playRevealSound,
+  playTimeUpSound,
+  playVictoryFanfareSound,
+} from '../../lib/sound';
 import type {
   PartyGameAction,
   PlayerPublic,
   RiftSketchView,
   SketchDrawEvent,
 } from '../../shared/partyProtocol';
+import { PartyLeaderboard, type LeaderboardPlayerMeta } from './PartyLeaderboard';
 
 const LOGICAL_W = 960;
 const LOGICAL_H = 600;
@@ -134,6 +144,7 @@ interface RiftSketchGameProps {
   players: PlayerPublic[];
   myPlayerId: string;
   isHost: boolean;
+  soundEnabled: boolean;
   onAction: (action: PartyGameAction) => void;
   onReturnToLobby: () => void;
   subscribeCanvasEvents: (fn: (ev: SketchDrawEvent) => void) => () => void;
@@ -144,6 +155,7 @@ export function RiftSketchGame({
   players,
   myPlayerId,
   isHost,
+  soundEnabled,
   onAction,
   onReturnToLobby,
   subscribeCanvasEvents,
@@ -153,6 +165,11 @@ export function RiftSketchGame({
   const activePointsRef = useRef<Array<{ x: number; y: number }>>([]);
   const drawingRef = useRef(false);
 
+  const prevPhaseRef = useRef(view.phase);
+  const prevSecondsRef = useRef(view.secondsLeft);
+  const prevSolvedCountRef = useRef(view.solvedPlayerIds.length);
+  const prevLastChatIdRef = useRef(view.chat[view.chat.length - 1]?.id ?? null);
+
   const [tool, setTool] = useState<'pen' | 'fill' | 'eraser'>('pen');
   const [color, setColor] = useState('#010A13');
   const [brushSize, setBrushSize] = useState(9);
@@ -161,6 +178,91 @@ export function RiftSketchGame({
   const isDrawer = view.drawerId === myPlayerId;
   const drawerName =
     players.find((p) => p.id === view.drawerId)?.nickname ?? 'Drawer';
+
+  // Audio cues for countdowns, solves, close guesses, time-up, and podium
+  useEffect(() => {
+    const prevPhase = prevPhaseRef.current;
+    const prevSeconds = prevSecondsRef.current;
+    const prevSolvedCount = prevSolvedCountRef.current;
+    const lastChat = view.chat[view.chat.length - 1];
+    const prevChatId = prevLastChatIdRef.current;
+
+    prevPhaseRef.current = view.phase;
+    prevSecondsRef.current = view.secondsLeft;
+    prevSolvedCountRef.current = view.solvedPlayerIds.length;
+    prevLastChatIdRef.current = lastChat?.id ?? null;
+
+    if (view.solvedPlayerIds.length > prevSolvedCount) {
+      playCorrectSound(view.solvedPlayerIds.length, soundEnabled);
+    }
+
+    if (lastChat && lastChat.id !== prevChatId && lastChat.tone === 'close') {
+      playCloseGuessSound(soundEnabled);
+    }
+
+    if (prevPhase !== view.phase) {
+      if (view.phase === 'DRAWING') {
+        playPhaseStartSound(soundEnabled);
+      } else if (view.phase === 'ROUND_REVEAL') {
+        const guesserCount = Math.max(1, players.length - 1);
+        if (view.solvedPlayerIds.length >= guesserCount) {
+          playRevealSound('high', soundEnabled);
+        } else {
+          playTimeUpSound(soundEnabled);
+        }
+      } else if (view.phase === 'FINAL_PODIUM') {
+        playVictoryFanfareSound(soundEnabled);
+      }
+      return;
+    }
+
+    if (view.secondsLeft !== prevSeconds) {
+      if (
+        view.phase === 'DRAWING' &&
+        view.secondsLeft <= 5 &&
+        view.secondsLeft >= 1
+      ) {
+        playCountdownTickSound(view.secondsLeft, soundEnabled);
+      } else if (
+        view.phase === 'WORD_PICK' &&
+        isDrawer &&
+        view.secondsLeft <= 3 &&
+        view.secondsLeft >= 1
+      ) {
+        playCountdownTickSound(view.secondsLeft, soundEnabled);
+      }
+    }
+  }, [
+    view.phase,
+    view.secondsLeft,
+    view.solvedPlayerIds.length,
+    view.chat,
+    players.length,
+    isDrawer,
+    soundEnabled,
+  ]);
+
+  const leaderboardMeta = useMemo(() => {
+    const meta: Record<string, LeaderboardPlayerMeta> = {};
+    for (const p of players) {
+      const drawing = p.id === view.drawerId;
+      const solved = view.solvedPlayerIds.includes(p.id);
+      if (drawing) {
+        meta[p.id] = {
+          badge: 'Drawing',
+          badgeTone: 'purple',
+        };
+      } else if (solved) {
+        meta[p.id] = {
+          badge: 'Solved',
+          badgeTone: 'emerald',
+          checkmark: true,
+          highlighted: true,
+        };
+      }
+    }
+    return meta;
+  }, [players, view.drawerId, view.solvedPlayerIds]);
 
   const replayAll = useCallback((events: SketchDrawEvent[]) => {
     const canvas = canvasRef.current;
@@ -491,31 +593,16 @@ export function RiftSketchGame({
         )}
       </div>
 
-      {/* Right Column: Scores + Guess Chat */}
-      <div className="flex h-[540px] flex-col gap-3 lg:col-span-4">
-        <div className="rounded-2xl border border-white/10 bg-[#091428]/85 p-3">
-          <div className="flex flex-wrap gap-1.5">
-            {[...players]
-              .sort((a, b) => b.score - a.score)
-              .map((p) => {
-                const solved = view.solvedPlayerIds.includes(p.id);
-                return (
-                  <span
-                    key={p.id}
-                    className={`rounded-full border px-2.5 py-1 text-[11px] font-bold ${
-                      solved
-                        ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
-                        : 'border-white/10 bg-[#010A13]/75 text-[#C8C3B8]'
-                    }`}
-                  >
-                    {p.nickname}: {p.score}
-                  </span>
-                );
-              })}
-          </div>
-        </div>
+      {/* Right Column: Live Leaderboard + Guess Chat */}
+      <div className="flex flex-col gap-3 lg:col-span-4 lg:h-[580px]">
+        <PartyLeaderboard
+          compact
+          players={players}
+          myPlayerId={myPlayerId}
+          playerMeta={leaderboardMeta}
+        />
 
-        <div className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#091428]/85 p-3">
+        <div className="flex min-h-[280px] flex-1 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#091428]/85 p-3">
           <div className="flex-1 space-y-1.5 overflow-y-auto pr-1 text-xs">
             {view.chat.map((entry) => (
               <div

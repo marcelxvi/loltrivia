@@ -8,9 +8,11 @@ import { playClickSound } from './lib/sound';
 import {
   loadHighScores,
   loadMiniScores,
+  loadMusicEnabled,
   loadSoundEnabled,
   saveHighScore,
   saveMiniScore,
+  saveMusicEnabled,
   saveSoundEnabled,
   type HighScoreMap,
   type MiniScoreMap,
@@ -116,6 +118,7 @@ export default function App() {
   const [highScores, setHighScores] = useState<HighScoreMap>(() => loadHighScores());
   const [miniScores, setMiniScores] = useState<MiniScoreMap>(() => loadMiniScores());
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => loadSoundEnabled());
+  const [musicEnabled, setMusicEnabled] = useState<boolean>(() => loadMusicEnabled());
 
   const pushedInAppRef = useRef(false);
 
@@ -177,6 +180,15 @@ export default function App() {
       return next;
     });
   }, []);
+
+  const handleToggleMusic = useCallback(() => {
+    setMusicEnabled((prev) => {
+      const next = !prev;
+      saveMusicEnabled(next);
+      playClickSound(soundEnabled);
+      return next;
+    });
+  }, [soundEnabled]);
 
   const handleSelectCategory = useCallback(
     (id: CategoryId) => {
@@ -290,6 +302,8 @@ export default function App() {
           initialRoomCode={route.roomCode}
           soundEnabled={soundEnabled}
           onToggleSound={handleToggleSound}
+          musicEnabled={musicEnabled}
+          onToggleMusic={handleToggleMusic}
           onBackToMenu={handleBackToMenu}
           onLaunchLocal={handleLaunchLocalParty}
         />
@@ -305,6 +319,8 @@ export default function App() {
             mode="local"
             soundEnabled={soundEnabled}
             onToggleSound={handleToggleSound}
+            musicEnabled={musicEnabled}
+            onToggleMusic={handleToggleMusic}
             onBackToMenu={handleBackToMenu}
           />
         ) : (
@@ -312,6 +328,8 @@ export default function App() {
             mode="local"
             soundEnabled={soundEnabled}
             onToggleSound={handleToggleSound}
+            musicEnabled={musicEnabled}
+            onToggleMusic={handleToggleMusic}
             onBackToMenu={handleBackToMenu}
           />
         )}

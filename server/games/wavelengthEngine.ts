@@ -69,6 +69,13 @@ export class WavelengthEngine {
     const isPsychic = playerId === this.psychicId;
     const revealTarget =
       isPsychic || this.phase === 'REVEAL' || this.phase === 'FINAL_PODIUM';
+    const revealAllNeedles =
+      this.phase === 'REVEAL' || this.phase === 'FINAL_PODIUM';
+    const visibleNeedles = revealAllNeedles
+      ? Object.fromEntries(this.playerNeedles.entries())
+      : this.playerNeedles.has(playerId)
+        ? { [playerId]: this.playerNeedles.get(playerId)! }
+        : {};
 
     return {
       kind: 'wavelength',
@@ -80,7 +87,7 @@ export class WavelengthEngine {
       clueChampionId: this.clueChampionId,
       mode: this.settings.wavelengthMode,
       sharedNeedle: this.sharedNeedle,
-      playerNeedles: Object.fromEntries(this.playerNeedles.entries()),
+      playerNeedles: visibleNeedles,
       lockedPlayerIds: Array.from(this.lockedIds),
       targetCenter: revealTarget ? this.targetCenter : null,
       lastRoundPoints: this.lastRoundPoints,
@@ -171,6 +178,9 @@ export class WavelengthEngine {
     let bestGuesserPts = 0;
     for (const id of this.cb.getPlayerIds()) {
       if (id === this.psychicId) continue;
+      if (!this.playerNeedles.has(id)) {
+        this.playerNeedles.set(id, 50);
+      }
       const guess = this.playerNeedles.get(id) ?? 50;
       const pts = scoreWavelengthDistance(Math.abs(guess - this.targetCenter));
       roundPts[id] = pts;
@@ -193,6 +203,20 @@ export class WavelengthEngine {
       const remaining = this.cb.getPlayerIds();
       if (remaining.length > 0) {
         this.startRound();
+      }
+      return;
+    }
+
+    if (
+      this.phase === 'TEAM_GUESS' &&
+      this.settings.wavelengthMode === 'competitive' &&
+      playerId !== this.psychicId
+    ) {
+      const guessers = this.cb
+        .getPlayerIds()
+        .filter((id) => id !== this.psychicId);
+      if (guessers.length > 0 && guessers.every((id) => this.lockedIds.has(id))) {
+        this.revealCompetitive();
       }
     }
   }

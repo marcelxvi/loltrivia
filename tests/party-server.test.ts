@@ -265,6 +265,175 @@ describe('Party HTTP + WebSocket Server', () => {
     p2.ws.close();
   });
 
+  it('keeps competitive Wavelength needles private during TEAM_GUESS, reveals all guesses including to Psychic, and resets on NEXT_ROUND', async () => {
+    const { port } = await bootTestServer();
+    const p1 = await connectClient(port);
+    const p2 = await connectClient(port);
+    const p3 = await connectClient(port);
+
+    p1.send({
+      type: 'CREATE_ROOM',
+      nickname: 'Psychic',
+      avatarChampId: 'Ekko',
+      gameId: 'wavelength',
+    });
+    const w1 = (await p1.waitFor((m) => m.type === 'WELCOME')) as Extract<
+      ServerMessage,
+      { type: 'WELCOME' }
+    >;
+    p2.send({
+      type: 'JOIN_ROOM',
+      roomCode: w1.roomCode,
+      nickname: 'GuesserA',
+      avatarChampId: 'Jinx',
+    });
+    p3.send({
+      type: 'JOIN_ROOM',
+      roomCode: w1.roomCode,
+      nickname: 'GuesserB',
+      avatarChampId: 'Lux',
+    });
+    const w2 = (await p2.waitFor((m) => m.type === 'WELCOME')) as Extract<
+      ServerMessage,
+      { type: 'WELCOME' }
+    >;
+    const w3 = (await p3.waitFor((m) => m.type === 'WELCOME')) as Extract<
+      ServerMessage,
+      { type: 'WELCOME' }
+    >;
+
+    p1.send({
+      type: 'UPDATE_SETTINGS',
+      settings: { wavelengthMode: 'competitive', wavelengthRounds: 3 },
+    });
+    p1.send({ type: 'START_GAME', skipBriefing: true });
+    await p3.waitFor(
+      (m) => m.type === 'ROOM_STATE' && m.state.gameView?.kind === 'wavelength'
+    );
+
+    const s1 = latestState(p1);
+    if (s1.gameView?.kind !== 'wavelength') throw new Error('Unexpected view');
+    const target = s1.gameView.targetCenter!;
+
+    p1.send({
+      type: 'GAME_ACTION',
+      action: { game: 'wavelength', type: 'SUBMIT_CLUE', champId: 'Ahri' },
+    });
+    await p2.waitFor(
+      (m) =>
+        m.type === 'ROOM_STATE' &&
+        m.state.gameView?.kind === 'wavelength' &&
+        m.state.gameView.phase === 'TEAM_GUESS'
+    );
+
+    // Guesser A moves needle — must stay hidden from Psychic and Guesser B
+    p2.send({
+      type: 'GAME_ACTION',
+      action: { game: 'wavelength', type: 'MOVE_NEEDLE', value: 18 },
+    });
+    await p2.waitFor(
+      (m) =>
+        m.type === 'ROOM_STATE' &&
+        m.state.gameView?.kind === 'wavelength' &&
+        m.state.gameView.playerNeedles[w2.playerId] === 18
+    );
+
+    const p1DuringGuess = latestState(p1);
+    const p3DuringGuess = latestState(p3);
+    if (
+      p1DuringGuess.gameView?.kind !== 'wavelength' ||
+      p3DuringGuess.gameView?.kind !== 'wavelength'
+    ) {
+      throw new Error();
+    }
+    expect(p1DuringGuess.gameView.playerNeedles).toEqual({});
+    expect(p3DuringGuess.gameView.playerNeedles[w2.playerId]).toBeUndefined();
+
+    // Both guessers lock in different values
+    p2.send({
+      type: 'GAME_ACTION',
+      action: { game: 'wavelength', type: 'LOCK_GUESS', value: target },
+    });
+    p3.send({
+      type: 'GAME_ACTION',
+      action: { game: 'wavelength', type: 'LOCK_GUESS', value: 92 },
+    });
+
+    await Promise.all([
+      p1.waitFor(
+        (m) =>
+          m.type === 'ROOM_STATE' &&
+          m.state.gameView?.kind === 'wavelength' &&
+          m.state.gameView.phase === 'REVEAL'
+      ),
+      p2.waitFor(
+        (m) =>
+          m.type === 'ROOM_STATE' &&
+          m.state.gameView?.kind === 'wavelength' &&
+          m.state.gameView.phase === 'REVEAL'
+      ),
+      p3.waitFor(
+        (m) =>
+          m.type === 'ROOM_STATE' &&
+          m.state.gameView?.kind === 'wavelength' &&
+          m.state.gameView.phase === 'REVEAL'
+      ),
+    ]);
+
+    // Everyone — including the Psychic — receives all guessers' needles on REVEAL
+    for (const client of [p1, p2, p3]) {
+      const rev = latestState(client);
+      if (rev.gameView?.kind !== 'wavelength') throw new Error();
+      expect(rev.gameView.playerNeedles[w2.playerId]).toBe(target);
+      expect(rev.gameView.playerNeedles[w3.playerId]).toBe(92);
+      expect(rev.gameView.lastRoundPoints?.[w2.playerId]).toBe(4);
+      expect(rev.gameView.lastRoundPoints?.[w1.playerId]).toBe(4);
+    }
+
+    // Next round resets needles cleanly
+    p1.send({
+      type: 'GAME_ACTION',
+      action: { game: 'wavelength', type: 'NEXT_ROUND' },
+    });
+    await p2.waitFor(
+      (m) =>
+        m.type === 'ROOM_STATE' &&
+        m.state.gameView?.kind === 'wavelength' &&
+        m.state.gameView.roundIndex === 2
+    );
+    const round2 = latestState(p2);
+    if (round2.gameView?.kind !== 'wavelength') throw new Error();
+    expect(round2.gameView.playerNeedles).toEqual({});
+    expect(round2.gameView.sharedNeedle).toBe(50);
+
+    p1.ws.close();
+    p2.ws.close();
+    p3.ws.close();
+  });
+
+  it('serves /audio/* files with audio MIME types and returns 404 for missing audio files', async () => {
+    const { port } = await bootTestServer();
+    const distDir = tempDirs[tempDirs.length - 1];
+
+    const missingRes = await fetch(`http://127.0.0.1:${port}/audio/bgm.mp3`);
+    expect(missingRes.status).toBe(404);
+
+    await fs.mkdir(path.join(distDir, 'audio'), { recursive: true });
+    await fs.writeFile(path.join(distDir, 'audio', 'bgm.mp3'), Buffer.from('ID3mock'));
+
+    const presentRes = await fetch(`http://127.0.0.1:${port}/audio/bgm.mp3`);
+    expect(presentRes.status).toBe(200);
+    expect(presentRes.headers.get('content-type')).toBe('audio/mpeg');
+    expect(presentRes.headers.get('accept-ranges')).toBe('bytes');
+
+    const rangeRes = await fetch(`http://127.0.0.1:${port}/audio/bgm.mp3`, {
+      headers: { Range: 'bytes=0-2' },
+    });
+    expect(rangeRes.status).toBe(206);
+    expect(rangeRes.headers.get('content-range')).toBe('bytes 0-2/7');
+    expect(await rangeRes.text()).toBe('ID3');
+  });
+
   it('runs Rift Sketch with stroke streaming, masked words, and close/exact guess privacy', async () => {
     const { port } = await bootTestServer();
     const drawer = await connectClient(port);

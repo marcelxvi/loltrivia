@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { ArrowLeft, Flame, Share2, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, Flame, Share2, Trophy } from 'lucide-react';
+import { AudioControls } from './AudioControls';
 
 interface GameShellProps {
   title: string;
@@ -10,6 +11,8 @@ interface GameShellProps {
   scoreLabel?: string;
   soundEnabled: boolean;
   onToggleSound: () => void;
+  musicEnabled?: boolean;
+  onToggleMusic?: () => void;
   onBackToMenu: () => void;
   centerSlot?: ReactNode;
   rightSlot?: ReactNode;
@@ -27,6 +30,8 @@ export function GameShell({
   scoreLabel = 'Streak',
   soundEnabled,
   onToggleSound,
+  musicEnabled = true,
+  onToggleMusic,
   onBackToMenu,
   centerSlot,
   rightSlot,
@@ -103,18 +108,13 @@ export function GameShell({
                 <span className="hidden sm:inline">{seedCopied ? 'Copied!' : 'Challenge'}</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={onToggleSound}
-              aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#C89B3C]/30 bg-[#091428]/90 text-[#C89B3C] transition hover:border-[#C89B3C]/70 hover:text-[#F0E6D2]"
-            >
-              {soundEnabled ? (
-                <Volume2 className="h-4 w-4" />
-              ) : (
-                <VolumeX className="h-4 w-4 text-[#A09B8C]" />
-              )}
-            </button>
+            <AudioControls
+              soundEnabled={soundEnabled}
+              onToggleSound={onToggleSound}
+              musicEnabled={musicEnabled}
+              onToggleMusic={onToggleMusic}
+              size="sm"
+            />
           </div>
         </div>
       </header>

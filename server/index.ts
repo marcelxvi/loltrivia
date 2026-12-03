@@ -19,6 +19,10 @@ const MIME_TYPES: Record<string, string> = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav',
+  '.m4a': 'audio/mp4',
 };
 
 const COMPRESSIBLE_EXTS = new Set([
@@ -135,7 +139,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerHandle
     let stat = await fs.stat(filePath).catch(() => null);
 
     if (!stat || stat.isDirectory()) {
-      if (decodedPath.startsWith('/assets/')) {
+      if (decodedPath.startsWith('/assets/') || decodedPath.startsWith('/audio/')) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Not Found');
         return;
@@ -174,6 +178,34 @@ export function createAppServer(options: AppServerOptions = {}): AppServerHandle
       return;
     }
 
+    res.setHeader('Accept-Ranges', 'bytes');
+    const rangeHeader = req.headers.range;
+    if (typeof rangeHeader === 'string' && rangeHeader.startsWith('bytes=')) {
+      const [rawStart, rawEnd] = rangeHeader.slice('bytes='.length).split('-');
+      const total = body.length;
+      const start = rawStart ? Number.parseInt(rawStart, 10) : 0;
+      const end = rawEnd ? Math.min(total - 1, Number.parseInt(rawEnd, 10)) : total - 1;
+      if (
+        Number.isNaN(start) ||
+        Number.isNaN(end) ||
+        start < 0 ||
+        start >= total ||
+        end < start
+      ) {
+        res.writeHead(416, { 'Content-Range': `bytes */${total}` });
+        res.end();
+        return;
+      }
+      const chunk = body.subarray(start, end + 1);
+      res.writeHead(206, {
+        'Content-Range': `bytes ${start}-${end}/${total}`,
+        'Content-Length': String(chunk.length),
+      });
+      res.end(method === 'HEAD' ? undefined : chunk);
+      return;
+    }
+
+    res.setHeader('Content-Length', String(body.length));
     res.writeHead(200);
     res.end(method === 'HEAD' ? undefined : body);
   });

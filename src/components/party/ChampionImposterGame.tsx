@@ -1,7 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Eye, EyeOff, HelpCircle, RotateCcw, Send, ShieldAlert, Trophy, Users, Vote } from 'lucide-react';
+import { useBackgroundMusic } from '../../lib/bgm';
 import { CHAMPIONS, getChampionById } from '../../lib/datasets';
 import { getChampionIconUrl } from '../../lib/ddragon';
+import {
+  playLockInSound,
+  playPhaseStartSound,
+  playRevealSound,
+} from '../../lib/sound';
 import type {
   ImposterView,
   PartyGameAction,
@@ -12,6 +18,7 @@ import { ChampionPicker } from '../shared/ChampionPicker';
 import { GameShell } from '../shared/GameShell';
 import { SplashImage } from '../SplashImage';
 import { PartyHowToPlay } from './PartyHowToPlay';
+import { PartyLeaderboard, type LeaderboardPlayerMeta } from './PartyLeaderboard';
 
 interface OnlineImposterProps {
   mode: 'online';
@@ -19,6 +26,7 @@ interface OnlineImposterProps {
   players: PlayerPublic[];
   myPlayerId: string;
   isHost: boolean;
+  soundEnabled: boolean;
   onAction: (action: PartyGameAction) => void;
   onReturnToLobby: () => void;
 }
@@ -27,6 +35,8 @@ interface LocalImposterProps {
   mode: 'local';
   soundEnabled: boolean;
   onToggleSound: () => void;
+  musicEnabled: boolean;
+  onToggleMusic: () => void;
   onBackToMenu: () => void;
 }
 
@@ -44,13 +54,16 @@ function OnlineImposter({
   players,
   myPlayerId,
   isHost,
+  soundEnabled,
   onAction,
   onReturnToLobby,
 }: OnlineImposterProps) {
   const [hideCard, setHideCard] = useState(false);
   const [clueInput, setClueInput] = useState('');
+  const prevPhaseRef = useRef(view.phase);
+  const prevTurnRef = useRef(view.activeTurnPlayerId);
 
-  const playerMap = new Map(players.map((p) => [p.id, p]));
+  const playerMap = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   const myChamp = view.myChampionId ? getChampionById(view.myChampionId) : null;
   const secretChamp = view.secretChampionId
     ? getChampionById(view.secretChampionId)
@@ -59,16 +72,103 @@ function OnlineImposter({
   const isMyTurn = view.activeTurnPlayerId === myPlayerId;
   const hasVoted = view.votedPlayerIds.includes(myPlayerId);
 
+  useEffect(() => {
+    const prevPhase = prevPhaseRef.current;
+    const prevTurn = prevTurnRef.current;
+    prevPhaseRef.current = view.phase;
+    prevTurnRef.current = view.activeTurnPlayerId;
+
+    if (prevPhase !== view.phase) {
+      if (view.phase === 'VOTING' || view.phase === 'IMPOSTER_GUESS') {
+        playPhaseStartSound(soundEnabled);
+      } else if (view.phase === 'ROUND_RESULT') {
+        const myWin =
+          (view.winner === 'crew' && view.myRole === 'crew') ||
+          (view.winner === 'imposter' && view.myRole === 'imposter');
+        playRevealSound(myWin ? 'high' : 'low', soundEnabled);
+      }
+      return;
+    }
+
+    if (
+      view.phase === 'CLUE_TURN' &&
+      view.activeTurnPlayerId === myPlayerId &&
+      prevTurn !== myPlayerId
+    ) {
+      playPhaseStartSound(soundEnabled);
+    }
+  }, [
+    view.phase,
+    view.activeTurnPlayerId,
+    view.winner,
+    view.myRole,
+    myPlayerId,
+    soundEnabled,
+  ]);
+
+  const leaderboardMeta = useMemo(() => {
+    const meta: Record<string, LeaderboardPlayerMeta> = {};
+    for (const p of players) {
+      if (view.phase === 'ROLE_REVEAL') {
+        const ready = view.readyPlayerIds.includes(p.id);
+        meta[p.id] = {
+          badge: ready ? 'Ready' : undefined,
+          badgeTone: ready ? 'emerald' : 'muted',
+          checkmark: ready,
+          highlighted: ready,
+        };
+      } else if (view.phase === 'CLUE_TURN') {
+        const turn = p.id === view.activeTurnPlayerId;
+        meta[p.id] = {
+          badge: turn ? 'Turn' : undefined,
+          badgeTone: turn ? 'teal' : 'muted',
+          highlighted: turn,
+        };
+      } else if (view.phase === 'VOTING') {
+        const voted = view.votedPlayerIds.includes(p.id);
+        meta[p.id] = {
+          badge: voted ? 'Voted' : undefined,
+          badgeTone: voted ? 'emerald' : 'muted',
+          checkmark: voted,
+          highlighted: voted,
+        };
+      } else if (view.phase === 'IMPOSTER_GUESS') {
+        const accused = p.id === view.accusedPlayerId;
+        meta[p.id] = {
+          badge: accused ? 'Accused' : undefined,
+          badgeTone: accused ? 'rose' : 'muted',
+        };
+      } else if (view.phase === 'ROUND_RESULT') {
+        const isImp = view.imposterIds?.includes(p.id) ?? false;
+        meta[p.id] = {
+          badge: isImp ? 'Imposter' : 'Crew',
+          badgeTone: isImp ? 'rose' : 'teal',
+        };
+      }
+    }
+    return meta;
+  }, [
+    players,
+    view.phase,
+    view.readyPlayerIds,
+    view.activeTurnPlayerId,
+    view.votedPlayerIds,
+    view.accusedPlayerId,
+    view.imposterIds,
+  ]);
+
   const handleClueSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = clueInput.trim();
     if (!cleaned) return;
+    playLockInSound(soundEnabled);
     onAction({ game: 'imposter', type: 'SUBMIT_CLUE', clue: cleaned });
     setClueInput('');
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
+    <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-5 lg:grid-cols-12">
+      <div className="flex flex-col gap-5 lg:col-span-8">
       {/* Secret Role Card */}
       {view.phase !== 'ROUND_RESULT' && (
         <div className="rounded-2xl border border-[#C89B3C]/40 bg-[#091428]/90 p-5">
@@ -224,13 +324,14 @@ function OnlineImposter({
                 key={p.id}
                 type="button"
                 disabled={hasVoted}
-                onClick={() =>
+                onClick={() => {
+                  playLockInSound(soundEnabled);
                   onAction({
                     game: 'imposter',
                     type: 'CAST_VOTE',
                     targetPlayerId: p.id,
-                  })
-                }
+                  });
+                }}
                 className="flex flex-col items-center gap-2 rounded-xl border border-white/15 bg-[#010A13]/80 p-3 transition hover:border-[#EF4444] disabled:opacity-60"
               >
                 <img
@@ -262,13 +363,14 @@ function OnlineImposter({
           {view.myRole === 'imposter' ? (
             <div className="mx-auto mt-4 max-w-md">
               <ChampionPicker
-                onSelect={(champ) =>
+                onSelect={(champ) => {
+                  playLockInSound(soundEnabled);
                   onAction({
                     game: 'imposter',
                     type: 'IMPOSTER_GUESS_CHAMP',
                     champId: champ.id,
-                  })
-                }
+                  });
+                }}
                 placeholder="Guess the secret champion to steal the win!"
               />
             </div>
@@ -317,20 +419,6 @@ function OnlineImposter({
             ))}
           </div>
 
-          <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {players.map((p) => (
-              <div
-                key={p.id}
-                className="rounded-xl border border-white/10 bg-[#010A13]/70 p-2.5 text-xs"
-              >
-                <p className="truncate font-bold text-[#F0E6D2]">{p.nickname}</p>
-                <p className="font-[var(--font-mono)] text-sm font-bold text-[#C89B3C]">
-                  {p.score} pts
-                </p>
-              </div>
-            ))}
-          </div>
-
           {isHost && (
             <div className="mt-5 flex justify-center gap-3">
               <button
@@ -351,6 +439,16 @@ function OnlineImposter({
           )}
         </div>
       )}
+      </div>
+
+      {/* Live Leaderboard */}
+      <div className="lg:col-span-4">
+        <PartyLeaderboard
+          players={players}
+          myPlayerId={myPlayerId}
+          playerMeta={leaderboardMeta}
+        />
+      </div>
     </div>
   );
 }
@@ -359,8 +457,11 @@ function OnlineImposter({
 function LocalPassPlayImposter({
   soundEnabled,
   onToggleSound,
+  musicEnabled,
+  onToggleMusic,
   onBackToMenu,
 }: LocalImposterProps) {
+  useBackgroundMusic(true, musicEnabled);
   const [showIntro, setShowIntro] = useState(true);
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [playerCount, setPlayerCount] = useState(4);
@@ -404,6 +505,8 @@ function LocalPassPlayImposter({
       accentColor="#EF4444"
       soundEnabled={soundEnabled}
       onToggleSound={onToggleSound}
+      musicEnabled={musicEnabled}
+      onToggleMusic={onToggleMusic}
       onBackToMenu={onBackToMenu}
       rightSlot={
         <button
