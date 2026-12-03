@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Check, Eye, RotateCcw, X } from 'lucide-react';
+import { ArrowRight, Check, Eye, Flag, HelpCircle, RotateCcw, X } from 'lucide-react';
 import { CHAMPIONS, loadSkins } from '../../lib/datasets';
 import {
   ZOOM_SCALES,
@@ -23,8 +23,6 @@ interface ZoomedSplashGameProps {
   onBackToMenu: () => void;
 }
 
-const MAX_MISSES = 4;
-
 export function ZoomedSplashGame({
   bestScore,
   seed,
@@ -38,6 +36,11 @@ export function ZoomedSplashGame({
   const [streak, setStreak] = useState(0);
   const [guesses, setGuesses] = useState<ChampionRecord[]>([]);
   const [status, setStatus] = useState<'playing' | 'won' | 'lost'>('playing');
+  const [revealedHints, setRevealedHints] = useState<{
+    role: boolean;
+    region: boolean;
+    year: boolean;
+  }>({ role: false, region: false, year: false });
   const [activeSeed, setActiveSeed] = useState(() => seed || generateShortSeed());
   const [seedCopied, setSeedCopied] = useState(false);
 
@@ -76,6 +79,7 @@ export function ZoomedSplashGame({
       setQuestion(q);
       setGuesses([]);
       setStatus('playing');
+      setRevealedHints({ role: false, region: false, year: false });
     },
     [skins, soundEnabled]
   );
@@ -97,12 +101,15 @@ export function ZoomedSplashGame({
       setStatus('won');
       onScoreUpdate(nextStreak);
       playCorrectSound(nextStreak, soundEnabled);
-    } else if (nextGuesses.length >= MAX_MISSES) {
-      setStatus('lost');
-      playWrongSound(soundEnabled);
     } else {
       playWrongSound(soundEnabled);
     }
+  };
+
+  const handleGiveUp = () => {
+    if (status !== 'playing') return;
+    setStatus('lost');
+    playWrongSound(soundEnabled);
   };
 
   const misses = status === 'won' ? guesses.length - 1 : guesses.length;
@@ -175,39 +182,93 @@ export function ZoomedSplashGame({
             </div>
 
             <div className="pointer-events-none absolute top-3 right-3 rounded-full border border-white/15 bg-[#010A13]/85 px-3 py-1 text-xs font-semibold text-[#A09B8C]">
-              Tries left: {Math.max(0, MAX_MISSES - misses)}
+              Guesses: {misses}
             </div>
           </div>
 
           <div className="p-5">
-            {/* Progressive Clues */}
-            {misses > 0 && status === 'playing' && (
+            {/* Delayed Click-to-Reveal Hints */}
+            {misses >= 3 && status === 'playing' && (
               <div className="mb-3 flex flex-wrap gap-2 text-xs">
-                {misses >= 1 && (
+                {revealedHints.role ? (
                   <span className="rounded-full border border-[#0AC8B9]/40 bg-[#0AC8B9]/10 px-3 py-1 font-semibold text-[#0AC8B9]">
                     Role: {question.champ.positions.join(' / ')}
                   </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playClickSound(soundEnabled);
+                      setRevealedHints((h) => ({ ...h, role: true }));
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#0AC8B9]/40 bg-[#0AC8B9]/10 px-3 py-1 font-semibold text-[#0AC8B9] hover:bg-[#0AC8B9]/20"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5" />
+                    Reveal Role
+                  </button>
                 )}
-                {misses >= 2 && (
-                  <span className="rounded-full border border-[#C89B3C]/40 bg-[#C89B3C]/10 px-3 py-1 font-semibold text-[#F0E6D2]">
-                    Region: {question.champ.region}
-                  </span>
-                )}
-                {misses >= 3 && (
-                  <span className="rounded-full border border-white/20 bg-white/5 px-3 py-1 text-[#C8C3B8]">
-                    Released: {question.champ.releaseDate.slice(0, 4)}
-                  </span>
-                )}
+
+                {misses >= 5 &&
+                  (revealedHints.region ? (
+                    <span className="rounded-full border border-[#C89B3C]/40 bg-[#C89B3C]/10 px-3 py-1 font-semibold text-[#F0E6D2]">
+                      Region: {question.champ.region}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playClickSound(soundEnabled);
+                        setRevealedHints((h) => ({ ...h, region: true }));
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#C89B3C]/40 bg-[#C89B3C]/10 px-3 py-1 font-semibold text-[#C89B3C] hover:bg-[#C89B3C]/20"
+                    >
+                      <HelpCircle className="h-3.5 w-3.5" />
+                      Reveal Region
+                    </button>
+                  ))}
+
+                {misses >= 7 &&
+                  (revealedHints.year ? (
+                    <span className="rounded-full border border-white/20 bg-white/5 px-3 py-1 text-[#C8C3B8]">
+                      Released: {question.champ.releaseDate.slice(0, 4)}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playClickSound(soundEnabled);
+                        setRevealedHints((h) => ({ ...h, year: true }));
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/5 px-3 py-1 font-semibold text-[#C8C3B8] hover:border-[#C89B3C]"
+                    >
+                      <HelpCircle className="h-3.5 w-3.5" />
+                      Reveal Release Year
+                    </button>
+                  ))}
               </div>
             )}
 
             {status === 'playing' ? (
-              <ChampionPicker
-                onSelect={handleGuess}
-                disabledIds={disabledIds}
-                autoFocus
-                placeholder="Which champion's splash art is this?"
-              />
+              <div className="space-y-3">
+                <ChampionPicker
+                  onSelect={handleGuess}
+                  disabledIds={disabledIds}
+                  autoFocus
+                  placeholder="Which champion's splash art is this?"
+                />
+                {misses >= 1 && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleGiveUp}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-red-500/35 bg-red-500/10 px-3.5 py-1 text-xs font-semibold text-red-200 transition hover:bg-red-500/20"
+                    >
+                      <Flag className="h-3.5 w-3.5" />
+                      Give Up
+                    </button>
+                  </div>
+                )}
+              </div>
             ) : (
               <div className="flex flex-col items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#010A13]/75 p-4 sm:flex-row">
                 <div>

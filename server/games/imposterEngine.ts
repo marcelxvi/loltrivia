@@ -1,8 +1,9 @@
-import type {
-  ImposterClueEntry,
-  ImposterView,
-  PartyGameAction,
-  RoomSettings,
+import {
+  IMPOSTER_NO_ONE_VOTE,
+  type ImposterClueEntry,
+  type ImposterView,
+  type PartyGameAction,
+  type RoomSettings,
 } from '../../src/shared/partyProtocol';
 import { SERVER_CHAMPIONS } from '../dataLoader';
 
@@ -19,10 +20,23 @@ export interface PartyGameEngine {
   destroy(): void;
 }
 
-function shuffle<T>(arr: readonly T[]): T[] {
+export type ImposterRoundTwist = 'normal' | 'all-imposters' | 'no-imposters';
+
+export function pickImposterTwist(
+  playerCount: number,
+  twistEnabled: boolean,
+  roll: number
+): ImposterRoundTwist {
+  if (!twistEnabled || playerCount < 3) return 'normal';
+  if (roll < 0.05) return 'all-imposters';
+  if (roll < 0.10) return 'no-imposters';
+  return 'normal';
+}
+
+function shuffle<T>(arr: readonly T[], rng: () => number = Math.random): T[] {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rng() * (i + 1));
     const tmp = copy[i];
     copy[i] = copy[j];
     copy[j] = tmp;
@@ -36,6 +50,8 @@ export class ImposterEngine implements PartyGameEngine {
   private secretChampId = 'Jhin';
   private decoyChampId = 'Aphelios';
   private imposterIds = new Set<string>();
+  private decoyByPlayer = new Map<string, string>();
+  private roundTwist: ImposterRoundTwist = 'normal';
   private turnOrder: string[] = [];
   private currentClueRound = 1;
   private turnCursor = 0;
@@ -43,12 +59,13 @@ export class ImposterEngine implements PartyGameEngine {
   private readyIds = new Set<string>();
   private votes = new Map<string, string>();
   private accusedPlayerId: string | null = null;
-  private winner: 'crew' | 'imposter' | null = null;
+  private winner: 'crew' | 'imposter' | 'chaos' | null = null;
   private imposterLastGuessChampId: string | null = null;
 
   constructor(
     private settings: RoomSettings,
-    private cb: EngineCallbacks
+    private cb: EngineCallbacks,
+    private rng: () => number = Math.random
   ) {
     this.startRound();
   }
@@ -62,12 +79,13 @@ export class ImposterEngine implements PartyGameEngine {
     this.clues = [];
     this.readyIds.clear();
     this.votes.clear();
+    this.decoyByPlayer.clear();
     this.accusedPlayerId = null;
     this.winner = null;
     this.imposterLastGuessChampId = null;
 
     const secret =
-      SERVER_CHAMPIONS[Math.floor(Math.random() * SERVER_CHAMPIONS.length)];
+      SERVER_CHAMPIONS[Math.floor(this.rng() * SERVER_CHAMPIONS.length)];
     this.secretChampId = secret.id;
 
     const sameRolePool = SERVER_CHAMPIONS.filter(
@@ -78,13 +96,33 @@ export class ImposterEngine implements PartyGameEngine {
         ? sameRolePool
         : SERVER_CHAMPIONS.filter((c) => c.id !== secret.id);
     this.decoyChampId =
-      decoyPool[Math.floor(Math.random() * decoyPool.length)].id;
+      decoyPool[Math.floor(this.rng() * decoyPool.length)].id;
 
-    const shuffled = shuffle(playerIds);
-    const maxImposters =
-      shuffled.length >= 5 && this.settings.imposterCount === 2 ? 2 : 1;
-    this.imposterIds = new Set(shuffled.slice(0, maxImposters));
-    this.turnOrder = shuffle(playerIds);
+    this.roundTwist = pickImposterTwist(
+      playerIds.length,
+      this.settings.imposterTwistRounds,
+      this.rng()
+    );
+
+    const shuffled = shuffle(playerIds, this.rng);
+    if (this.roundTwist === 'all-imposters') {
+      this.imposterIds = new Set(playerIds);
+      const shuffledDecoys = shuffle(decoyPool, this.rng);
+      playerIds.forEach((id, idx) => {
+        this.decoyByPlayer.set(
+          id,
+          shuffledDecoys[idx % shuffledDecoys.length].id
+        );
+      });
+    } else if (this.roundTwist === 'no-imposters') {
+      this.imposterIds = new Set();
+    } else {
+      const maxImposters =
+        shuffled.length >= 5 && this.settings.imposterCount === 2 ? 2 : 1;
+      this.imposterIds = new Set(shuffled.slice(0, maxImposters));
+    }
+
+    this.turnOrder = shuffle(playerIds, this.rng);
   }
 
   public getView(playerId: string): ImposterView {
@@ -94,7 +132,9 @@ export class ImposterEngine implements PartyGameEngine {
     let myChampionId: string | null = this.secretChampId;
     if (isImposter && !revealed) {
       myChampionId =
-        this.settings.imposterMode === 'decoy' ? this.decoyChampId : null;
+        this.settings.imposterMode === 'decoy'
+          ? this.decoyByPlayer.get(playerId) ?? this.decoyChampId
+          : null;
     }
 
     const activeTurnPlayerId =
@@ -120,10 +160,14 @@ export class ImposterEngine implements PartyGameEngine {
         this.phase === 'IMPOSTER_GUESS' || revealed
           ? this.accusedPlayerId
           : null,
-      secretChampionId: revealed ? this.secretChampId : null,
+      secretChampionId:
+        revealed && this.roundTwist !== 'all-imposters'
+          ? this.secretChampId
+          : null,
       imposterIds: revealed ? Array.from(this.imposterIds) : null,
       votesByVoter: revealed ? Object.fromEntries(this.votes.entries()) : null,
       winner: revealed ? this.winner : null,
+      roundTwist: revealed ? this.roundTwist : null,
       imposterLastGuessChampId: revealed ? this.imposterLastGuessChampId : null,
     };
   }
@@ -186,7 +230,12 @@ export class ImposterEngine implements PartyGameEngine {
 
     if (action.type === 'CAST_VOTE' && this.phase === 'VOTING') {
       const validIds = new Set(this.cb.getPlayerIds());
-      if (!validIds.has(action.targetPlayerId)) return;
+      if (
+        action.targetPlayerId !== IMPOSTER_NO_ONE_VOTE &&
+        !validIds.has(action.targetPlayerId)
+      ) {
+        return;
+      }
       this.votes.set(playerId, action.targetPlayerId);
 
       const activeIds = this.cb.getPlayerIds();
@@ -239,7 +288,26 @@ export class ImposterEngine implements PartyGameEngine {
       }
     }
 
-    if (tie || !topId) {
+    if (this.roundTwist === 'all-imposters') {
+      this.accusedPlayerId =
+        tie || !topId || topId === IMPOSTER_NO_ONE_VOTE ? null : topId;
+      this.finishRound('chaos');
+      return;
+    }
+
+    if (this.roundTwist === 'no-imposters') {
+      if (!tie && topId === IMPOSTER_NO_ONE_VOTE) {
+        this.accusedPlayerId = null;
+        this.finishRound('crew');
+        return;
+      }
+      this.accusedPlayerId =
+        tie || !topId || topId === IMPOSTER_NO_ONE_VOTE ? null : topId;
+      this.finishRound('chaos');
+      return;
+    }
+
+    if (tie || !topId || topId === IMPOSTER_NO_ONE_VOTE) {
       this.accusedPlayerId = null;
       this.finishRound('imposter');
       return;
@@ -256,9 +324,26 @@ export class ImposterEngine implements PartyGameEngine {
     this.finishRound(caughtImposter ? 'crew' : 'imposter');
   }
 
-  private finishRound(winner: 'crew' | 'imposter'): void {
+  private finishRound(winner: 'crew' | 'imposter' | 'chaos'): void {
     this.winner = winner;
     this.phase = 'ROUND_RESULT';
+
+    if (this.roundTwist === 'all-imposters') {
+      for (const id of this.cb.getPlayerIds()) {
+        this.cb.awardScore(id, id === this.accusedPlayerId ? 50 : 100);
+      }
+      return;
+    }
+
+    if (this.roundTwist === 'no-imposters') {
+      if (winner === 'crew') {
+        for (const id of this.cb.getPlayerIds()) {
+          this.cb.awardScore(id, 100);
+        }
+      }
+      return;
+    }
+
     for (const id of this.cb.getPlayerIds()) {
       const isImp = this.imposterIds.has(id);
       if (winner === 'crew' && !isImp) {
@@ -273,6 +358,7 @@ export class ImposterEngine implements PartyGameEngine {
     this.turnOrder = this.turnOrder.filter((id) => id !== playerId);
     this.readyIds.delete(playerId);
     this.votes.delete(playerId);
+    this.decoyByPlayer.delete(playerId);
     if (this.phase === 'CLUE_TURN' && this.turnOrder.length > 0) {
       if (this.turnCursor >= this.turnOrder.length) {
         this.turnCursor = 0;

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Check, Copy, HelpCircle, RotateCcw, Sparkles } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Copy, Flag, HelpCircle, RotateCcw, Sparkles } from 'lucide-react';
 import { CHAMPIONS, getChampionById } from '../../lib/datasets';
 import { getChampionIconUrl } from '../../lib/ddragon';
 import {
@@ -63,6 +63,7 @@ export function ChampionGridGame({
   });
   const [endlessGuessIds, setEndlessGuessIds] = useState<string[]>([]);
   const [endlessSolved, setEndlessSolved] = useState(false);
+  const [endlessGaveUp, setEndlessGaveUp] = useState(false);
 
   const target =
     mode === 'daily'
@@ -70,7 +71,7 @@ export function ChampionGridGame({
       : endlessTarget;
 
   const guessIds = mode === 'daily' ? dailyState.guessIds : endlessGuessIds;
-  const solved = mode === 'daily' ? dailyState.solved : endlessSolved;
+  const solved = mode === 'daily' ? dailyState.solved : endlessSolved || endlessGaveUp;
 
   const evaluations: GridGuessEvaluation[] = useMemo(() => {
     return guessIds
@@ -117,11 +118,19 @@ export function ChampionGridGame({
 
   const handleNextEndless = () => {
     playClickSound(soundEnabled);
+    if (endlessGaveUp) setEndlessStreak(0);
     const nextTarget = CHAMPIONS[Math.floor(Math.random() * CHAMPIONS.length)];
     setEndlessTarget(nextTarget);
     setEndlessGuessIds([]);
     setEndlessSolved(false);
+    setEndlessGaveUp(false);
     setShowHint(false);
+  };
+
+  const handleGiveUpEndless = () => {
+    if (mode !== 'endless' || solved) return;
+    playWrongSound(soundEnabled);
+    setEndlessGaveUp(true);
   };
 
   const handleCopyShare = () => {
@@ -174,19 +183,36 @@ export function ChampionGridGame({
                 autoFocus
                 placeholder="Type any champion to deduce their traits..."
               />
-              {guessIds.length >= 5 && (
+              {(guessIds.length >= 7 || (mode === 'endless' && guessIds.length >= 3)) && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setShowHint((h) => !h)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#C89B3C]/40 bg-[#C89B3C]/10 px-3 py-1 text-xs font-semibold text-[#C89B3C] hover:bg-[#C89B3C]/20"
-                  >
-                    <HelpCircle className="h-3.5 w-3.5" />
-                    {showHint ? `Title Hint: "${target.title}"` : 'Show Title Hint'}
-                  </button>
-                  <span className="text-xs text-[#A09B8C]">
-                    Guesses: <strong className="text-[#F0E6D2]">{guessIds.length}</strong>
-                  </span>
+                  {guessIds.length >= 7 ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowHint((h) => !h)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#C89B3C]/40 bg-[#C89B3C]/10 px-3 py-1 text-xs font-semibold text-[#C89B3C] hover:bg-[#C89B3C]/20"
+                    >
+                      <HelpCircle className="h-3.5 w-3.5" />
+                      {showHint ? `Title Hint: "${target.title}"` : 'Show Title Hint'}
+                    </button>
+                  ) : (
+                    <span className="text-xs text-[#A09B8C]">
+                      Guesses: <strong className="text-[#F0E6D2]">{guessIds.length}</strong> · Title hint at 7
+                    </span>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-[#A09B8C]">
+                      Guesses: <strong className="text-[#F0E6D2]">{guessIds.length}</strong>
+                    </span>
+                    {mode === 'endless' && guessIds.length >= 3 && (
+                      <button
+                        type="button"
+                        onClick={handleGiveUpEndless}
+                        className="inline-flex items-center gap-1 rounded-full border border-red-500/35 bg-red-500/10 px-3 py-1 text-xs font-semibold text-red-200 hover:bg-red-500/20"
+                      >
+                        <Flag className="h-3 w-3" /> Give Up
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -199,9 +225,15 @@ export function ChampionGridGame({
                   className="h-14 w-14 rounded-xl border-2 border-emerald-400 object-cover"
                 />
                 <div>
-                  <p className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-widest text-emerald-400">
+                  <p
+                    className={`inline-flex items-center gap-1 text-xs font-bold uppercase tracking-widest ${
+                      endlessGaveUp ? 'text-red-400' : 'text-emerald-400'
+                    }`}
+                  >
                     <Sparkles className="h-3.5 w-3.5" />
-                    Solved in {guessIds.length} {guessIds.length === 1 ? 'guess' : 'guesses'}!
+                    {endlessGaveUp
+                      ? `Revealed after ${guessIds.length} guesses`
+                      : `Solved in ${guessIds.length} ${guessIds.length === 1 ? 'guess' : 'guesses'}!`}
                   </p>
                   <h2 className="font-[var(--font-display)] text-2xl font-bold text-[#F0E6D2]">
                     {target.name}

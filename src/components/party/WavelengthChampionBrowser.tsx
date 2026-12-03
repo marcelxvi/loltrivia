@@ -12,12 +12,18 @@ interface WavelengthChampionBrowserProps {
   onLockIn: (champion: ChampionRecord) => void;
   resetKey?: string | number;
   disabled?: boolean;
+  promptHint?: string;
+  emptyButtonLabel?: string;
+  lockButtonPrefix?: string;
 }
 
 export function WavelengthChampionBrowser({
   onLockIn,
   resetKey,
   disabled = false,
+  promptHint = 'Tap a champion below to preview, then lock in your clue.',
+  emptyButtonLabel = 'Lock In Clue',
+  lockButtonPrefix = 'Lock In',
 }: WavelengthChampionBrowserProps) {
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('All');
@@ -136,7 +142,7 @@ export function WavelengthChampionBrowser({
           </div>
         ) : (
           <p className="text-xs text-[#A09B8C]">
-            Tap a champion below to preview, then lock in your clue.
+            {promptHint}
           </p>
         )}
 
@@ -158,7 +164,7 @@ export function WavelengthChampionBrowser({
             className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#0AC8B9] to-[#0891B2] px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-[#010A13] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Lock className="h-3.5 w-3.5" />
-            {stagedChamp ? `Lock In ${stagedChamp.name}` : 'Lock In Clue'}
+            {stagedChamp ? `${lockButtonPrefix} ${stagedChamp.name}` : emptyButtonLabel}
           </button>
         </div>
       </div>

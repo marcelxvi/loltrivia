@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Check, Flame, RotateCcw, ShieldAlert, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Check, Flag, Flame, HelpCircle, RotateCcw, ShieldAlert, Sparkles, X } from 'lucide-react';
 import { CHAMPIONS, loadChampionDetails } from '../../lib/datasets';
 import {
   createAbilityQuestion,
@@ -21,7 +21,6 @@ interface AbilityGuesserGameProps {
   onBackToMenu: () => void;
 }
 
-const MAX_MISSES = 4;
 const SLOT_LABELS: { key: AbilitySlot; label: string }[] = [
   { key: 'P', label: 'Passive' },
   { key: 'Q', label: 'Q' },
@@ -43,6 +42,11 @@ export function AbilityGuesserGame({
   const [streak, setStreak] = useState(0);
   const [guesses, setGuesses] = useState<ChampionRecord[]>([]);
   const [status, setStatus] = useState<'playing' | 'won' | 'lost'>('playing');
+  const [revealedHints, setRevealedHints] = useState<{
+    regionRole: boolean;
+    slot: boolean;
+    abilityName: boolean;
+  }>({ regionRole: false, slot: false, abilityName: false });
   const [bonusSlotGuess, setBonusSlotGuess] = useState<AbilitySlot | null>(null);
   const [seedCopied, setSeedCopied] = useState(false);
   const [activeSeed, setActiveSeed] = useState(() => seed || generateShortSeed());
@@ -83,6 +87,7 @@ export function AbilityGuesserGame({
       setQuestion(q);
       setGuesses([]);
       setStatus('playing');
+      setRevealedHints({ regionRole: false, slot: false, abilityName: false });
       setBonusSlotGuess(null);
     },
     [details, soundEnabled]
@@ -99,12 +104,15 @@ export function AbilityGuesserGame({
       setStatus('won');
       onScoreUpdate(nextStreak);
       playCorrectSound(nextStreak, soundEnabled);
-    } else if (nextGuesses.length >= MAX_MISSES) {
-      setStatus('lost');
-      playWrongSound(soundEnabled);
     } else {
       playWrongSound(soundEnabled);
     }
+  };
+
+  const handleGiveUp = () => {
+    if (!question || status !== 'playing') return;
+    setStatus('lost');
+    playWrongSound(soundEnabled);
   };
 
   const handleBonusSlot = (slot: AbilitySlot) => {
@@ -128,6 +136,7 @@ export function AbilityGuesserGame({
   };
 
   const misses = status === 'won' ? guesses.length - 1 : guesses.length;
+  const nextHintAt = misses < 3 ? 3 : misses < 5 ? 5 : misses < 7 ? 7 : null;
 
   return (
     <GameShell
@@ -179,7 +188,12 @@ export function AbilityGuesserGame({
         <div className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center gap-5 py-2">
           <div className="w-full rounded-2xl border border-[#C89B3C]/30 bg-[#091428]/85 p-6 text-center shadow-[0_18px_50px_rgba(0,0,0,0.55)]">
             <div className="mb-4 flex items-center justify-between text-xs font-semibold text-[#A09B8C]">
-              <span>Attempts Left: {Math.max(0, MAX_MISSES - misses)} / {MAX_MISSES}</span>
+              <span>
+                Misses: {misses}
+                {nextHintAt !== null && status === 'playing'
+                  ? ` · Next hint at ${nextHintAt}`
+                  : ''}
+              </span>
               <span className="font-[var(--font-mono)] text-[#0AC8B9]">
                 {hardMode ? 'GRAYSCALE + ROTATED' : 'STANDARD'}
               </span>
@@ -201,33 +215,87 @@ export function AbilityGuesserGame({
               />
             </div>
 
-            {/* Progressive Hints */}
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs">
-              {misses >= 1 && status === 'playing' && (
-                <span className="rounded-full border border-[#0AC8B9]/40 bg-[#0AC8B9]/10 px-3 py-1 font-semibold text-[#0AC8B9]">
-                  Slot: {question.slot === 'P' ? 'Passive' : `${question.slot} Ability`}
-                </span>
-              )}
-              {misses >= 2 && status === 'playing' && (
-                <span className="rounded-full border border-[#C89B3C]/40 bg-[#C89B3C]/10 px-3 py-1 font-semibold text-[#F0E6D2]">
-                  Name: {question.abilityName}
-                </span>
-              )}
-              {misses >= 3 && status === 'playing' && (
-                <span className="rounded-full border border-white/20 bg-white/5 px-3 py-1 text-[#C8C3B8]">
-                  {question.champ.region} · {question.champ.positions.join('/')}
-                </span>
-              )}
-            </div>
+            {/* Delayed Click-to-Reveal Hints */}
+            {status === 'playing' && misses >= 3 && (
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs">
+                {revealedHints.regionRole ? (
+                  <span className="rounded-full border border-[#0AC8B9]/40 bg-[#0AC8B9]/10 px-3 py-1 font-semibold text-[#0AC8B9]">
+                    {question.champ.region} · {question.champ.positions.join('/')}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playClickSound(soundEnabled);
+                      setRevealedHints((h) => ({ ...h, regionRole: true }));
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#0AC8B9]/40 bg-[#0AC8B9]/10 px-3 py-1 font-semibold text-[#0AC8B9] hover:bg-[#0AC8B9]/20"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5" />
+                    Reveal Region &amp; Role
+                  </button>
+                )}
+
+                {misses >= 5 &&
+                  (revealedHints.slot ? (
+                    <span className="rounded-full border border-[#C89B3C]/40 bg-[#C89B3C]/10 px-3 py-1 font-semibold text-[#F0E6D2]">
+                      Slot: {question.slot === 'P' ? 'Passive' : `${question.slot} Ability`}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playClickSound(soundEnabled);
+                        setRevealedHints((h) => ({ ...h, slot: true }));
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#C89B3C]/40 bg-[#C89B3C]/10 px-3 py-1 font-semibold text-[#C89B3C] hover:bg-[#C89B3C]/20"
+                    >
+                      <HelpCircle className="h-3.5 w-3.5" />
+                      Reveal Ability Slot
+                    </button>
+                  ))}
+
+                {misses >= 7 &&
+                  (revealedHints.abilityName ? (
+                    <span className="rounded-full border border-white/20 bg-white/5 px-3 py-1 font-semibold text-[#F0E6D2]">
+                      Name: {question.abilityName}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playClickSound(soundEnabled);
+                        setRevealedHints((h) => ({ ...h, abilityName: true }));
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/5 px-3 py-1 font-semibold text-[#C8C3B8] hover:border-[#C89B3C]"
+                    >
+                      <HelpCircle className="h-3.5 w-3.5" />
+                      Reveal Ability Name
+                    </button>
+                  ))}
+              </div>
+            )}
 
             {status === 'playing' ? (
-              <div className="mt-5">
+              <div className="mt-5 space-y-3">
                 <ChampionPicker
                   onSelect={handleGuess}
                   disabledIds={disabledIds}
                   autoFocus
                   placeholder="Guess the champion..."
                 />
+                {misses >= 1 && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleGiveUp}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-red-500/35 bg-red-500/10 px-3.5 py-1 text-xs font-semibold text-red-200 transition hover:bg-red-500/20"
+                    >
+                      <Flag className="h-3.5 w-3.5" />
+                      Give Up
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="mt-5 rounded-xl border border-white/10 bg-[#010A13]/75 p-4">
@@ -251,7 +319,7 @@ export function AbilityGuesserGame({
                   {question.description}
                 </p>
 
-                {status === 'won' && (
+                {status === 'won' && !revealedHints.slot && (
                   <div className="mt-4 border-t border-white/10 pt-3">
                     <p className="mb-2 flex items-center justify-center gap-1 text-xs font-semibold text-[#C89B3C]">
                       <Sparkles className="h-3.5 w-3.5" />

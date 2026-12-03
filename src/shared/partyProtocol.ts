@@ -4,6 +4,7 @@ import type { PartyGameId } from '../types/game';
 export const WS_CLOSE_IDLE_TIMEOUT = 4001;
 export const WS_CLOSE_ROOM_CLOSED = 4002;
 export const WS_CLOSE_KICKED = 4003;
+export const IMPOSTER_NO_ONE_VOTE = '__NO_IMPOSTER__';
 
 export interface PlayerPublic {
   id: string;
@@ -21,6 +22,7 @@ export interface RoomSettings {
   imposterMode: 'blind' | 'decoy';
   imposterClueRounds: 1 | 2 | 3;
   imposterAllowLastGuess: boolean;
+  imposterTwistRounds: boolean;
 
   wavelengthRounds: number;
   wavelengthMode: 'coop' | 'competitive';
@@ -41,6 +43,7 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   imposterMode: 'blind',
   imposterClueRounds: 2,
   imposterAllowLastGuess: true,
+  imposterTwistRounds: true,
 
   wavelengthRounds: 5,
   wavelengthMode: 'coop',
@@ -81,7 +84,8 @@ export interface ImposterView {
   secretChampionId: string | null;
   imposterIds: string[] | null;
   votesByVoter: Record<string, string> | null;
-  winner: 'crew' | 'imposter' | null;
+  winner: 'crew' | 'imposter' | 'chaos' | null;
+  roundTwist: 'normal' | 'all-imposters' | 'no-imposters' | null;
   imposterLastGuessChampId: string | null;
 }
 

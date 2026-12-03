@@ -9,6 +9,7 @@ export interface LoreQuoteQuestion {
   champ: ChampionRecord;
   promptText: string;
   hintText?: string;
+  hasMatchingVoice: boolean;
 }
 
 function escapeRegExp(str: string): string {
@@ -66,6 +67,7 @@ export function createLoreQuoteQuestion(
       champ: champMap.get(chosen.champId)!,
       promptText: chosen.quote,
       hintText: chosen.hint,
+      hasMatchingVoice: chosen.hasMatchingVoice ?? true,
     };
   }
 
@@ -78,5 +80,6 @@ export function createLoreQuoteQuestion(
     champ,
     promptText: redactLore(details[champ.id].lore, champ),
     hintText: champ.title,
+    hasMatchingVoice: false,
   };
 }

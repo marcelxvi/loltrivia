@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, RotateCcw, X } from 'lucide-react';
+import { ArrowRight, Check, Flame, RotateCcw, X } from 'lucide-react';
 import { CHAMPIONS, loadChampionDetails, loadSkins } from '../../lib/datasets';
 import {
   createAbilityImposterQuestion,
@@ -33,6 +33,7 @@ export function ImposterKitGame({
   const [details, setDetails] = useState<Record<string, ChampionDetailRecord> | null>(null);
   const [skins, setSkins] = useState<SkinRecord[] | null>(null);
   const [mode, setMode] = useState<ImposterKitMode>('mixed');
+  const [hardMode, setHardMode] = useState(true);
   const [streak, setStreak] = useState(0);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [question, setQuestion] = useState<ImposterKitQuestion | null>(null);
@@ -150,27 +151,60 @@ export function ImposterKitGame({
       onShareSeed={handleShareSeed}
       seedCopied={seedCopied}
       centerSlot={
-        <div className="inline-flex rounded-full border border-white/15 bg-[#091428] p-0.5 text-xs">
-          {(
-            [
-              ['mixed', 'Mixed'],
-              ['ability', 'Abilities'],
-              ['skinline', 'Skinlines'],
-            ] as [ImposterKitMode, string][]
-          ).map(([id, label]) => (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <div className="inline-flex rounded-full border border-white/15 bg-[#091428] p-0.5 text-xs">
+            {(
+              [
+                ['mixed', 'Mixed'],
+                ['ability', 'Abilities'],
+                ['skinline', 'Skinlines'],
+              ] as [ImposterKitMode, string][]
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => handleModeChange(id)}
+                className={`rounded-full px-3.5 py-1 font-semibold transition ${
+                  mode === id
+                    ? 'bg-[#EF4444] text-white'
+                    : 'text-[#A09B8C] hover:text-[#F0E6D2]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="inline-flex rounded-full border border-white/15 bg-[#091428] p-0.5 text-xs">
             <button
-              key={id}
               type="button"
-              onClick={() => handleModeChange(id)}
-              className={`rounded-full px-3.5 py-1 font-semibold transition ${
-                mode === id
+              onClick={() => {
+                playClickSound(soundEnabled);
+                setHardMode(false);
+              }}
+              className={`rounded-full px-3 py-1 font-semibold transition ${
+                !hardMode
+                  ? 'bg-[#0AC8B9] text-[#010A13]'
+                  : 'text-[#A09B8C] hover:text-[#F0E6D2]'
+              }`}
+            >
+              Normal
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playClickSound(soundEnabled);
+                setHardMode(true);
+              }}
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-semibold transition ${
+                hardMode
                   ? 'bg-[#EF4444] text-white'
                   : 'text-[#A09B8C] hover:text-[#F0E6D2]'
               }`}
             >
-              {label}
+              <Flame className="h-3 w-3" />
+              Hard Mode
             </button>
-          ))}
+          </div>
         </div>
       }
     >
@@ -181,9 +215,16 @@ export function ImposterKitGame({
       ) : (
         <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-5 py-2">
           <div className="rounded-2xl border border-[#C89B3C]/30 bg-[#091428]/85 p-5 text-center shadow-[0_18px_50px_rgba(0,0,0,0.6)] sm:p-6">
-            <span className="inline-block rounded-full border border-[#EF4444]/40 bg-[#EF4444]/10 px-3 py-0.5 text-[11px] font-bold uppercase tracking-widest text-[#EF4444]">
-              {question.mode === 'ability' ? 'Ability Kit Mode' : 'Skinline Mode'}
-            </span>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <span className="inline-block rounded-full border border-[#EF4444]/40 bg-[#EF4444]/10 px-3 py-0.5 text-[11px] font-bold uppercase tracking-widest text-[#EF4444]">
+                {question.mode === 'ability' ? 'Ability Kit Mode' : 'Skinline Mode'}
+              </span>
+              {hardMode && (
+                <span className="inline-block rounded-full border border-white/15 bg-white/5 px-3 py-0.5 font-[var(--font-mono)] text-[11px] font-bold uppercase tracking-wider text-[#A09B8C]">
+                  Hard Mode · Grayscale
+                </span>
+              )}
+            </div>
             <h2 className="mt-2 font-[var(--font-display)] text-lg font-bold text-[#F0E6D2] sm:text-2xl">
               {question.promptTitle}
             </h2>
@@ -217,7 +258,12 @@ export function ImposterKitGame({
                         <img
                           src={item.iconUrl}
                           alt="Ability"
-                          className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                          className="h-full w-full object-cover transition-all duration-500 group-hover:scale-105"
+                          style={
+                            hardMode && !revealed
+                              ? { filter: 'grayscale(100%) contrast(1.12)' }
+                              : undefined
+                          }
                         />
                         {revealed && item.isImposter && (
                           <div className="absolute inset-0 flex items-center justify-center bg-emerald-500/35">
@@ -269,7 +315,14 @@ export function ImposterKitGame({
                       onClick={() => handlePick(item.id)}
                       className={`group relative overflow-hidden rounded-2xl border bg-[#010A13] text-left transition-all ${borderCls}`}
                     >
-                      <div className="aspect-[4/5] w-full overflow-hidden">
+                      <div
+                        className="aspect-[4/5] w-full overflow-hidden transition-all duration-500"
+                        style={
+                          hardMode && !revealed
+                            ? { filter: 'grayscale(100%) contrast(1.12)' }
+                            : undefined
+                        }
+                      >
                         <SplashImage
                           champId={item.ownerChampId}
                           skinNum={item.skinNum ?? 0}

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import championsRaw from '../src/data/champions.json';
 import detailsRaw from '../src/data/champion-details.json';
 import itemsRaw from '../src/data/items.json';
+import { CHAMPION_QUOTES } from '../src/data/quotes';
 import skinsRaw from '../src/data/skins.json';
 import { createAbilityQuestion } from '../src/lib/games/ability';
 import { evaluateGridGuess, pickDailyGridTarget } from '../src/lib/games/grid';
@@ -124,5 +125,18 @@ describe('Knowledge Mini-Games Engines', () => {
     );
     expect(q.kind).toBe('quote');
     expect(q.promptText.length).toBeGreaterThan(0);
+
+    const champIds = new Set(champions.map((c) => c.id));
+    for (const entry of CHAMPION_QUOTES) {
+      expect(champIds.has(entry.champId)).toBe(true);
+      if (entry.hasMatchingVoice !== false) {
+        expect(entry.quote).not.toContain('[REDACTED]');
+      }
+    }
+  });
+
+  it('Zoomed Splash uses gradual zoom scales above 1.0 while playing', () => {
+    expect(ZOOM_SCALES.length).toBeGreaterThanOrEqual(8);
+    expect(ZOOM_SCALES[ZOOM_SCALES.length - 1]).toBeGreaterThan(1.0);
   });
 });

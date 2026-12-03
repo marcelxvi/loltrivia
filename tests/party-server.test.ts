@@ -4,8 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
+import { ImposterEngine, pickImposterTwist } from '../server/games/imposterEngine';
 import { createAppServer, type AppServerHandle } from '../server/index';
 import {
+  DEFAULT_ROOM_SETTINGS,
+  IMPOSTER_NO_ONE_VOTE,
   WS_CLOSE_IDLE_TIMEOUT,
   type SanitizedRoomState,
   type ServerMessage,
@@ -638,5 +641,88 @@ describe('Party HTTP + WebSocket Server', () => {
 
     p1.ws.close();
     p2.ws.close();
+  });
+
+  it('handles Imposter rare twist rounds (all-imposters and no-imposters)', () => {
+    expect(pickImposterTwist(2, true, 0.01)).toBe('normal');
+    expect(pickImposterTwist(4, false, 0.01)).toBe('normal');
+    expect(pickImposterTwist(4, true, 0.02)).toBe('all-imposters');
+    expect(pickImposterTwist(4, true, 0.07)).toBe('no-imposters');
+    expect(pickImposterTwist(4, true, 0.5)).toBe('normal');
+
+    const players = ['p1', 'p2', 'p3'];
+
+    // 1. No-Imposters round where crew votes IMPOSTER_NO_ONE_VOTE and wins
+    const noImpScores: Record<string, number> = { p1: 0, p2: 0, p3: 0 };
+    const noImpRolls = [0.2, 0.2, 0.07, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
+    let niIdx = 0;
+    const noImpEngine = new ImposterEngine(
+      { ...DEFAULT_ROOM_SETTINGS, imposterClueRounds: 1, imposterTwistRounds: true },
+      {
+        broadcastState: () => {},
+        awardScore: (id, d) => {
+          noImpScores[id] += d;
+        },
+        getPlayerIds: () => players,
+      },
+      () => noImpRolls[niIdx++ % noImpRolls.length]
+    );
+    expect(noImpEngine.getView('p1').myRole).toBe('crew');
+    expect(noImpEngine.getView('p2').myRole).toBe('crew');
+    expect(noImpEngine.getView('p3').myRole).toBe('crew');
+
+    noImpEngine.handleAction('p1', { game: 'imposter', type: 'START_CLUES' }, true);
+    for (const id of noImpEngine.getView('p1').turnOrder) {
+      noImpEngine.handleAction(id, { game: 'imposter', type: 'SUBMIT_CLUE', clue: 'hint' }, false);
+    }
+    for (const id of players) {
+      noImpEngine.handleAction(
+        id,
+        { game: 'imposter', type: 'CAST_VOTE', targetPlayerId: IMPOSTER_NO_ONE_VOTE },
+        false
+      );
+    }
+    const noImpResult = noImpEngine.getView('p1');
+    expect(noImpResult.phase).toBe('ROUND_RESULT');
+    expect(noImpResult.roundTwist).toBe('no-imposters');
+    expect(noImpResult.winner).toBe('crew');
+    expect(noImpResult.imposterIds).toEqual([]);
+    expect(noImpScores).toEqual({ p1: 100, p2: 100, p3: 100 });
+
+    // 2. All-Imposters round skips IMPOSTER_GUESS and resolves with chaos twist
+    const allImpScores: Record<string, number> = { p1: 0, p2: 0, p3: 0 };
+    const allImpRolls = [0.2, 0.2, 0.02, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
+    let aiIdx = 0;
+    const allImpEngine = new ImposterEngine(
+      { ...DEFAULT_ROOM_SETTINGS, imposterClueRounds: 1, imposterTwistRounds: true },
+      {
+        broadcastState: () => {},
+        awardScore: (id, d) => {
+          allImpScores[id] += d;
+        },
+        getPlayerIds: () => players,
+      },
+      () => allImpRolls[aiIdx++ % allImpRolls.length]
+    );
+    expect(allImpEngine.getView('p1').myRole).toBe('imposter');
+    expect(allImpEngine.getView('p2').myRole).toBe('imposter');
+    expect(allImpEngine.getView('p3').myRole).toBe('imposter');
+
+    allImpEngine.handleAction('p1', { game: 'imposter', type: 'START_CLUES' }, true);
+    for (const id of allImpEngine.getView('p1').turnOrder) {
+      allImpEngine.handleAction(id, { game: 'imposter', type: 'SUBMIT_CLUE', clue: 'bluff' }, false);
+    }
+    for (const id of players) {
+      allImpEngine.handleAction(
+        id,
+        { game: 'imposter', type: 'CAST_VOTE', targetPlayerId: 'p2' },
+        false
+      );
+    }
+    const allImpResult = allImpEngine.getView('p1');
+    expect(allImpResult.phase).toBe('ROUND_RESULT');
+    expect(allImpResult.roundTwist).toBe('all-imposters');
+    expect(allImpResult.winner).toBe('chaos');
+    expect(allImpResult.imposterIds).toHaveLength(3);
   });
 });

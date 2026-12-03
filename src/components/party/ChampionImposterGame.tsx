@@ -8,17 +8,18 @@ import {
   playPhaseStartSound,
   playRevealSound,
 } from '../../lib/sound';
-import type {
-  ImposterView,
-  PartyGameAction,
-  PlayerPublic,
+import {
+  IMPOSTER_NO_ONE_VOTE,
+  type ImposterView,
+  type PartyGameAction,
+  type PlayerPublic,
 } from '../../shared/partyProtocol';
 import type { ChampionRecord } from '../../types/game';
-import { ChampionPicker } from '../shared/ChampionPicker';
 import { GameShell } from '../shared/GameShell';
 import { SplashImage } from '../SplashImage';
 import { PartyHowToPlay } from './PartyHowToPlay';
 import { PartyLeaderboard, type LeaderboardPlayerMeta } from './PartyLeaderboard';
+import { WavelengthChampionBrowser } from './WavelengthChampionBrowser';
 
 interface OnlineImposterProps {
   mode: 'online';
@@ -82,10 +83,16 @@ function OnlineImposter({
       if (view.phase === 'VOTING' || view.phase === 'IMPOSTER_GUESS') {
         playPhaseStartSound(soundEnabled);
       } else if (view.phase === 'ROUND_RESULT') {
-        const myWin =
-          (view.winner === 'crew' && view.myRole === 'crew') ||
-          (view.winner === 'imposter' && view.myRole === 'imposter');
-        playRevealSound(myWin ? 'high' : 'low', soundEnabled);
+        if (view.roundTwist === 'all-imposters') {
+          playRevealSound('mid', soundEnabled);
+        } else if (view.roundTwist === 'no-imposters') {
+          playRevealSound(view.winner === 'crew' ? 'high' : 'low', soundEnabled);
+        } else {
+          const myWin =
+            (view.winner === 'crew' && view.myRole === 'crew') ||
+            (view.winner === 'imposter' && view.myRole === 'imposter');
+          playRevealSound(myWin ? 'high' : 'low', soundEnabled);
+        }
       }
       return;
     }
@@ -101,6 +108,7 @@ function OnlineImposter({
     view.phase,
     view.activeTurnPlayerId,
     view.winner,
+    view.roundTwist,
     view.myRole,
     myPlayerId,
     soundEnabled,
@@ -348,6 +356,22 @@ function OnlineImposter({
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            disabled={hasVoted}
+            onClick={() => {
+              playLockInSound(soundEnabled);
+              onAction({
+                game: 'imposter',
+                type: 'CAST_VOTE',
+                targetPlayerId: IMPOSTER_NO_ONE_VOTE,
+              });
+            }}
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[#0AC8B9]/40 bg-[#0AC8B9]/10 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-[#0AC8B9] transition hover:bg-[#0AC8B9]/20 disabled:opacity-50"
+          >
+            <Check className="h-3.5 w-3.5" />
+            Vote: No Imposter! (Everyone is Crew)
+          </button>
         </div>
       )}
 
@@ -361,9 +385,13 @@ function OnlineImposter({
             {playerMap.get(view.accusedPlayerId ?? '')?.nickname} gets one last shot to guess the champion!
           </h3>
           {view.myRole === 'imposter' ? (
-            <div className="mx-auto mt-4 max-w-md">
-              <ChampionPicker
-                onSelect={(champ) => {
+            <div className="mx-auto mt-4 max-w-xl">
+              <WavelengthChampionBrowser
+                resetKey={view.roundNumber}
+                promptHint="Tap a champion below to preview, then lock in your final guess."
+                emptyButtonLabel="Lock In Guess"
+                lockButtonPrefix="Guess"
+                onLockIn={(champ) => {
                   playLockInSound(soundEnabled);
                   onAction({
                     game: 'imposter',
@@ -371,7 +399,6 @@ function OnlineImposter({
                     champId: champ.id,
                   });
                 }}
-                placeholder="Guess the secret champion to steal the win!"
               />
             </div>
           ) : (
@@ -385,13 +412,46 @@ function OnlineImposter({
       {/* Round Result */}
       {view.phase === 'ROUND_RESULT' && (
         <div className="rounded-2xl border border-[#C89B3C]/45 bg-[#091428]/95 p-6 text-center">
-          <p
-            className={`text-xs font-bold uppercase tracking-[0.18em] ${
-              view.winner === 'crew' ? 'text-emerald-400' : 'text-red-400'
-            }`}
-          >
-            {view.winner === 'crew' ? 'Crew Victory!' : 'Imposter Victory!'}
-          </p>
+          {view.roundTwist === 'all-imposters' ? (
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-purple-300">
+                Plot Twist · Chaos Round!
+              </p>
+              <h3 className="font-[var(--font-display)] text-xl font-extrabold text-[#F0E6D2]">
+                EVERYONE WAS AN IMPOSTER!
+              </h3>
+              <p className="text-xs text-[#C8C3B8]">
+                Nobody had the secret champion — pure bluffing chaos!
+              </p>
+            </div>
+          ) : view.roundTwist === 'no-imposters' ? (
+            <div className="space-y-1.5">
+              <p
+                className={`text-xs font-bold uppercase tracking-[0.18em] ${
+                  view.winner === 'crew' ? 'text-emerald-400' : 'text-amber-300'
+                }`}
+              >
+                Plot Twist · Zero Imposters!
+              </p>
+              <h3 className="font-[var(--font-display)] text-xl font-extrabold text-[#F0E6D2]">
+                NOBODY WAS THE IMPOSTER!
+              </h3>
+              <p className="text-xs text-[#C8C3B8]">
+                {view.winner === 'crew'
+                  ? 'Crew saw through the paranoia and voted No Imposter! (+100 each)'
+                  : 'Paranoia won — everyone actually had the exact same champion!'}
+              </p>
+            </div>
+          ) : (
+            <p
+              className={`text-xs font-bold uppercase tracking-[0.18em] ${
+                view.winner === 'crew' ? 'text-emerald-400' : 'text-red-400'
+              }`}
+            >
+              {view.winner === 'crew' ? 'Crew Victory!' : 'Imposter Victory!'}
+            </p>
+          )}
+
           {secretChamp && (
             <div className="mt-4 flex items-center justify-center gap-3">
               <img
@@ -408,16 +468,18 @@ function OnlineImposter({
             </div>
           )}
 
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            {(view.imposterIds ?? []).map((id) => (
-              <span
-                key={id}
-                className="rounded-full border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-bold text-red-200"
-              >
-                Imposter: {playerMap.get(id)?.nickname}
-              </span>
-            ))}
-          </div>
+          {view.roundTwist !== 'all-imposters' && (view.imposterIds?.length ?? 0) > 0 && (
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              {(view.imposterIds ?? []).map((id) => (
+                <span
+                  key={id}
+                  className="rounded-full border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-bold text-red-200"
+                >
+                  Imposter: {playerMap.get(id)?.nickname}
+                </span>
+              ))}
+            </div>
+          )}
 
           {isHost && (
             <div className="mt-5 flex justify-center gap-3">
@@ -467,9 +529,12 @@ function LocalPassPlayImposter({
   const [playerCount, setPlayerCount] = useState(4);
   const [imposterCount, setImposterCount] = useState(1);
   const [decoyMode, setDecoyMode] = useState(false);
+  const [twistRounds, setTwistRounds] = useState(true);
+  const [localTwist, setLocalTwist] = useState<'normal' | 'all-imposters' | 'no-imposters'>('normal');
   const [phase, setPhase] = useState<'setup' | 'pass' | 'discuss' | 'reveal'>('setup');
   const [secretChamp, setSecretChamp] = useState<ChampionRecord>(CHAMPIONS[0]);
   const [decoyChamp, setDecoyChamp] = useState<ChampionRecord>(CHAMPIONS[1]);
+  const [decoyByIdx, setDecoyByIdx] = useState<ChampionRecord[]>([]);
   const [imposterIdxSet, setImposterIdxSet] = useState<Set<number>>(new Set());
   const [cursor, setCursor] = useState(0);
   const [revealedCard, setRevealedCard] = useState(false);
@@ -479,7 +544,7 @@ function LocalPassPlayImposter({
     const sameRole = CHAMPIONS.filter(
       (c) => c.id !== secret.id && c.role === secret.role
     );
-    const decoyPool = sameRole.length > 0 ? sameRole : CHAMPIONS;
+    const decoyPool = sameRole.length > 0 ? sameRole : CHAMPIONS.filter((c) => c.id !== secret.id);
     const decoy = decoyPool[Math.floor(Math.random() * decoyPool.length)];
 
     const indices = Array.from({ length: playerCount }, (_, i) => i);
@@ -488,9 +553,32 @@ function LocalPassPlayImposter({
       [indices[i], indices[j]] = [indices[j], indices[i]];
     }
 
+    const roll = Math.random();
+    let twist: 'normal' | 'all-imposters' | 'no-imposters' = 'normal';
+    if (twistRounds && playerCount >= 3) {
+      if (roll < 0.05) twist = 'all-imposters';
+      else if (roll < 0.10) twist = 'no-imposters';
+    }
+
+    const shuffledDecoys = [...decoyPool];
+    for (let i = shuffledDecoys.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffledDecoys[i], shuffledDecoys[j]] = [shuffledDecoys[j], shuffledDecoys[i]];
+    }
+
+    setLocalTwist(twist);
     setSecretChamp(secret);
     setDecoyChamp(decoy);
-    setImposterIdxSet(new Set(indices.slice(0, imposterCount)));
+    setDecoyByIdx(
+      Array.from({ length: playerCount }, (_, idx) => shuffledDecoys[idx % shuffledDecoys.length])
+    );
+    setImposterIdxSet(
+      twist === 'all-imposters'
+        ? new Set(indices)
+        : twist === 'no-imposters'
+          ? new Set()
+          : new Set(indices.slice(0, imposterCount))
+    );
     setCursor(0);
     setRevealedCard(false);
     setPhase('pass');
@@ -564,6 +652,14 @@ function LocalPassPlayImposter({
               />
               Decoy Champion Mode (Imposter gets a similar role champion instead of Blind)
             </label>
+            <label className="flex items-center gap-2 text-xs text-[#C8C3B8]">
+              <input
+                type="checkbox"
+                checked={twistRounds}
+                onChange={(e) => setTwistRounds(e.target.checked)}
+              />
+              Rare Twist Rounds (5% Everyone Imposter / 5% No Imposter)
+            </label>
             <button
               type="button"
               onClick={startLocalGame}
@@ -598,13 +694,17 @@ function LocalPassPlayImposter({
                   <div className="rounded-xl border border-[#0AC8B9]/40 bg-[#010A13] p-4">
                     <img
                       src={getChampionIconUrl(
-                        isCurrentImposter ? decoyChamp.id : secretChamp.id
+                        isCurrentImposter
+                          ? (decoyByIdx[cursor] ?? decoyChamp).id
+                          : secretChamp.id
                       )}
                       alt="Champion"
                       className="mx-auto h-16 w-16 rounded-xl border-2 border-[#C89B3C]"
                     />
                     <p className="mt-2 font-[var(--font-display)] text-2xl font-bold text-[#F0E6D2]">
-                      {isCurrentImposter ? decoyChamp.name : secretChamp.name}
+                      {isCurrentImposter
+                        ? (decoyByIdx[cursor] ?? decoyChamp).name
+                        : secretChamp.name}
                     </p>
                   </div>
                 ) : (
@@ -662,16 +762,41 @@ function LocalPassPlayImposter({
               <div className="absolute inset-0 bg-gradient-to-t from-[#091428] via-transparent to-transparent" />
             </div>
             <div className="p-6 space-y-3">
-              <p className="text-xs font-bold uppercase tracking-widest text-[#C89B3C]">
-                Secret Champion
-              </p>
-              <h2 className="font-[var(--font-display)] text-3xl font-extrabold text-[#F0E6D2]">
-                {secretChamp.name}
-              </h2>
-              <p className="inline-flex items-center gap-1.5 rounded-full border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-bold text-red-200">
-                <Trophy className="h-3.5 w-3.5" />
-                Imposter(s): {Array.from(imposterIdxSet).map((i) => `Player ${i + 1}`).join(', ')}
-              </p>
+              {localTwist === 'all-imposters' ? (
+                <>
+                  <p className="text-xs font-bold uppercase tracking-widest text-purple-300">
+                    Plot Twist · Chaos Round!
+                  </p>
+                  <h2 className="font-[var(--font-display)] text-2xl font-extrabold text-[#F0E6D2]">
+                    EVERYONE WAS AN IMPOSTER!
+                  </h2>
+                </>
+              ) : localTwist === 'no-imposters' ? (
+                <>
+                  <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">
+                    Plot Twist · Zero Imposters!
+                  </p>
+                  <h2 className="font-[var(--font-display)] text-2xl font-extrabold text-[#F0E6D2]">
+                    NOBODY WAS THE IMPOSTER!
+                  </h2>
+                  <p className="text-sm font-semibold text-[#C8C3B8]">
+                    Champion: {secretChamp.name}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs font-bold uppercase tracking-widest text-[#C89B3C]">
+                    Secret Champion
+                  </p>
+                  <h2 className="font-[var(--font-display)] text-3xl font-extrabold text-[#F0E6D2]">
+                    {secretChamp.name}
+                  </h2>
+                  <p className="inline-flex items-center gap-1.5 rounded-full border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-bold text-red-200">
+                    <Trophy className="h-3.5 w-3.5" />
+                    Imposter(s): {Array.from(imposterIdxSet).map((i) => `Player ${i + 1}`).join(', ')}
+                  </p>
+                </>
+              )}
               <button
                 type="button"
                 onClick={() => setPhase('setup')}

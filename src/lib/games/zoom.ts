@@ -3,7 +3,7 @@ import { pickSeeded } from '../rng';
 
 export type ZoomMode = 'champions' | 'skins';
 
-export const ZOOM_SCALES = [4.2, 3.0, 2.1, 1.5, 1.0] as const;
+export const ZOOM_SCALES = [4.4, 3.9, 3.4, 2.9, 2.4, 2.0, 1.65, 1.35, 1.15] as const;
 
 export interface ZoomQuestion {
   id: string;

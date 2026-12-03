@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, BookOpen, Check, Quote, RotateCcw, Volume2, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, Flag, HelpCircle, Quote, RotateCcw, Volume2, X } from 'lucide-react';
 import { CHAMPIONS, loadChampionDetails } from '../../lib/datasets';
 import { getChampionIconUrl, getChampionSelectAudioUrl, supportsOggAudio } from '../../lib/ddragon';
 import {
@@ -22,8 +22,6 @@ interface QuoteLoreGameProps {
   onBackToMenu: () => void;
 }
 
-const MAX_MISSES = 4;
-
 export function QuoteLoreGame({
   bestScore,
   seed,
@@ -37,6 +35,11 @@ export function QuoteLoreGame({
   const [question, setQuestion] = useState<LoreQuoteQuestion | null>(null);
   const [guesses, setGuesses] = useState<ChampionRecord[]>([]);
   const [status, setStatus] = useState<'playing' | 'won' | 'lost'>('playing');
+  const [revealedHints, setRevealedHints] = useState<{
+    region: boolean;
+    role: boolean;
+    clue: boolean;
+  }>({ region: false, role: false, clue: false });
   const [streak, setStreak] = useState(0);
   const [audioFailed, setAudioFailed] = useState(false);
   const [activeSeed, setActiveSeed] = useState(() => seed || generateShortSeed());
@@ -90,6 +93,7 @@ export function QuoteLoreGame({
       setQuestion(q);
       setGuesses([]);
       setStatus('playing');
+      setRevealedHints({ region: false, role: false, clue: false });
     },
     [details, soundEnabled]
   );
@@ -105,12 +109,15 @@ export function QuoteLoreGame({
       setStatus('won');
       onScoreUpdate(next);
       playCorrectSound(next, soundEnabled);
-    } else if (nextGuesses.length >= MAX_MISSES) {
-      setStatus('lost');
-      playWrongSound(soundEnabled);
     } else {
       playWrongSound(soundEnabled);
     }
+  };
+
+  const handleGiveUp = () => {
+    if (!question || status !== 'playing') return;
+    setStatus('lost');
+    playWrongSound(soundEnabled);
   };
 
   const handlePlayVoice = () => {
@@ -130,6 +137,7 @@ export function QuoteLoreGame({
   };
 
   const misses = status === 'won' ? guesses.length - 1 : guesses.length;
+  const nextHintAt = misses < 3 ? 3 : misses < 5 ? 5 : misses < 7 ? 7 : null;
 
   return (
     <GameShell
@@ -191,7 +199,10 @@ export function QuoteLoreGame({
                 )}
               </span>
               <span className="text-[#A09B8C]">
-                Tries left: {Math.max(0, MAX_MISSES - misses)} / {MAX_MISSES}
+                Guesses: {misses}
+                {nextHintAt !== null && status === 'playing'
+                  ? ` · Next hint at ${nextHintAt}`
+                  : ''}
               </span>
             </div>
 
@@ -205,7 +216,10 @@ export function QuoteLoreGame({
               )}
             </blockquote>
 
-            {question.kind === 'quote' && canPlayOgg && !audioFailed && (
+            {question.kind === 'quote' &&
+              question.hasMatchingVoice &&
+              canPlayOgg &&
+              !audioFailed && (
               <div className="mt-3 flex justify-center">
                 <button
                   type="button"
@@ -218,35 +232,90 @@ export function QuoteLoreGame({
               </div>
             )}
 
-            {/* Progressive Clues */}
-            {misses > 0 && status === 'playing' && (
+            {/* Delayed Click-to-Reveal Hints */}
+            {misses >= 3 && status === 'playing' && (
               <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs">
-                {misses >= 1 && (
+                {revealedHints.region ? (
                   <span className="rounded-full border border-[#0AC8B9]/40 bg-[#0AC8B9]/10 px-3 py-1 text-[#0AC8B9]">
                     Region: {question.champ.region}
                   </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playClickSound(soundEnabled);
+                      setRevealedHints((h) => ({ ...h, region: true }));
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#0AC8B9]/40 bg-[#0AC8B9]/10 px-3 py-1 font-semibold text-[#0AC8B9] hover:bg-[#0AC8B9]/20"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5" />
+                    Reveal Region
+                  </button>
                 )}
-                {misses >= 2 && (
-                  <span className="rounded-full border border-[#C89B3C]/40 bg-[#C89B3C]/10 px-3 py-1 text-[#F0E6D2]">
-                    Role: {question.champ.positions.join(' / ')}
-                  </span>
-                )}
-                {misses >= 3 && question.hintText && (
-                  <span className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[#C8C3B8]">
-                    Clue: {question.hintText}
-                  </span>
-                )}
+
+                {misses >= 5 &&
+                  (revealedHints.role ? (
+                    <span className="rounded-full border border-[#C89B3C]/40 bg-[#C89B3C]/10 px-3 py-1 text-[#F0E6D2]">
+                      Role: {question.champ.positions.join(' / ')}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playClickSound(soundEnabled);
+                        setRevealedHints((h) => ({ ...h, role: true }));
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#C89B3C]/40 bg-[#C89B3C]/10 px-3 py-1 font-semibold text-[#C89B3C] hover:bg-[#C89B3C]/20"
+                    >
+                      <HelpCircle className="h-3.5 w-3.5" />
+                      Reveal Role
+                    </button>
+                  ))}
+
+                {misses >= 7 &&
+                  question.hintText &&
+                  (revealedHints.clue ? (
+                    <span className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[#C8C3B8]">
+                      Clue: {question.hintText}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playClickSound(soundEnabled);
+                        setRevealedHints((h) => ({ ...h, clue: true }));
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-3 py-1 font-semibold text-[#C8C3B8] hover:border-[#C89B3C]"
+                    >
+                      <HelpCircle className="h-3.5 w-3.5" />
+                      Reveal Clue
+                    </button>
+                  ))}
               </div>
             )}
 
             <div className="mt-5">
               {status === 'playing' ? (
-                <ChampionPicker
-                  onSelect={handleGuess}
-                  disabledIds={disabledIds}
-                  autoFocus
-                  placeholder="Who said or lived this?"
-                />
+                <div className="space-y-3">
+                  <ChampionPicker
+                    onSelect={handleGuess}
+                    disabledIds={disabledIds}
+                    autoFocus
+                    placeholder="Who said or lived this?"
+                  />
+                  {misses >= 1 && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={handleGiveUp}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-red-500/35 bg-red-500/10 px-3.5 py-1 text-xs font-semibold text-red-200 transition hover:bg-red-500/20"
+                      >
+                        <Flag className="h-3.5 w-3.5" />
+                        Give Up
+                      </button>
+                    </div>
+                  )}
+                </div>
               ) : (
                 <div className="flex flex-col items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#010A13]/75 p-4 sm:flex-row">
                   <div className="flex items-center gap-3">
@@ -261,7 +330,7 @@ export function QuoteLoreGame({
                           status === 'won' ? 'text-emerald-400' : 'text-red-400'
                         }`}
                       >
-                        {status === 'won' ? 'Correct!' : 'Out of Guesses'}
+                        {status === 'won' ? 'Correct!' : 'Revealed'}
                       </p>
                       <h3 className="font-[var(--font-display)] text-xl font-bold text-[#F0E6D2]">
                         {question.champ.name}

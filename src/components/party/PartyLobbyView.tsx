@@ -267,6 +267,21 @@ export function PartyLobbyView({
                   />
                   <span className="text-[#C8C3B8]">Last-Guess Save</span>
                 </label>
+                <label className="col-span-2 flex items-center gap-2 sm:col-span-4">
+                  <input
+                    type="checkbox"
+                    disabled={!isHost}
+                    checked={room.settings.imposterTwistRounds}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        imposterTwistRounds: e.target.checked,
+                      })
+                    }
+                  />
+                  <span className="text-[#C8C3B8]">
+                    Rare Twist Rounds (5% Everyone Imposter / 5% No Imposter)
+                  </span>
+                </label>
               </div>
             )}
 
