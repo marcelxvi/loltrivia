@@ -156,10 +156,10 @@ export function ZoomedSplashGame({
         </div>
       }
     >
-      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 py-2">
-        <div className="overflow-hidden rounded-2xl border border-[#C89B3C]/35 bg-[#091428]/90 shadow-[0_18px_50px_rgba(0,0,0,0.65)]">
+      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 pt-2 pb-24">
+        <div className="rounded-2xl border border-[#C89B3C]/35 bg-[#091428]/90 shadow-[0_18px_50px_rgba(0,0,0,0.65)]">
           {/* Cropped Splash Viewport */}
-          <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#010A13]">
+          <div className="relative aspect-[16/10] w-full overflow-hidden rounded-t-[15px] bg-[#010A13]">
             <div
               className="h-full w-full transition-transform duration-700 ease-out"
               style={{

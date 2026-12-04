@@ -12,6 +12,7 @@ import { usePartyRoom } from '../../hooks/usePartyRoom';
 import { useBackgroundMusic } from '../../lib/bgm';
 import { loadPlayerProfile, savePlayerProfile } from '../../lib/storage';
 import type { PartyGameId } from '../../types/game';
+import { DISCORD_INVITE_URL, DiscordIcon } from '../shared/DiscordIcon';
 import { GameShell } from '../shared/GameShell';
 import { AvatarPickerGrid } from './AvatarPickerGrid';
 import { ChampionImposterGame } from './ChampionImposterGame';
@@ -280,6 +281,23 @@ export function PartyArenaView({
                   Pass &amp; Play: Wavelength
                 </button>
               </div>
+            </div>
+
+            {/* Community LFG */}
+            <div className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-[#5865F2]/35 bg-[#5865F2]/10 p-4 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-2.5 text-xs text-[#C8C3B8]">
+                <DiscordIcon className="h-4 w-4 shrink-0 text-[#B9C2FF]" />
+                <span>Looking for players, bug reports, or new mode ideas?</span>
+              </div>
+              <a
+                href={DISCORD_INVITE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#5865F2]/60 bg-[#5865F2] px-4 py-2 text-xs font-bold text-white transition hover:brightness-110"
+              >
+                <DiscordIcon className="h-3.5 w-3.5" />
+                <span>Join Discord</span>
+              </a>
             </div>
           </div>
         </div>

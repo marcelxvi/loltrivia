@@ -4,6 +4,7 @@ import { getChampionIconUrl } from '../../lib/ddragon';
 import { PARTY_GAMES } from '../../lib/hubCatalog';
 import type { RoomSettings, SanitizedRoomState } from '../../shared/partyProtocol';
 import type { PartyGameId } from '../../types/game';
+import { DISCORD_INVITE_URL, DiscordIcon } from '../shared/DiscordIcon';
 import { AvatarPickerGrid } from './AvatarPickerGrid';
 
 interface PartyLobbyViewProps {
@@ -65,6 +66,15 @@ export function PartyLobbyView({
           <p className="mt-2 text-xs text-[#A09B8C]">
             Share this link or code with up to 8 friends on Discord.
           </p>
+          <a
+            href={DISCORD_INVITE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#B9C2FF] underline decoration-[#5865F2]/50 underline-offset-2 transition hover:text-white"
+          >
+            <DiscordIcon className="h-3.5 w-3.5" />
+            <span>Need players? Find a group on our Discord</span>
+          </a>
         </div>
 
         <div className="rounded-2xl border border-white/10 bg-[#091428]/85 p-5">
