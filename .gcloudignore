@@ -11,3 +11,4 @@ src/data/generated/
 .env.*
 docker-compose.yml
 README.md
+docs/

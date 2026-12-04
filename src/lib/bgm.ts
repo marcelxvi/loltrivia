@@ -66,7 +66,7 @@ async function probeCustomBgmUrl(): Promise<string | null> {
 
   for (const url of CUSTOM_BGM_CANDIDATES) {
     try {
-      const res = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+      const res = await fetch(url, { method: 'HEAD' });
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
       if (res.ok && contentType.startsWith('audio/')) {
         cachedCustomUrl = url;

@@ -69,15 +69,28 @@ const HextechWavelengthGame = lazy(() =>
     default: m.HextechWavelengthGame,
   }))
 );
+const PrivacyPolicyPage = lazy(() =>
+  import('./components/PrivacyPolicyPage').then((m) => ({
+    default: m.PrivacyPolicyPage,
+  }))
+);
 
 function parseRouteFromHash(): AppRoute {
   if (typeof window === 'undefined') return { kind: 'hub' };
   const rawHash = window.location.hash.replace(/^#\/?/, '').trim();
+  const pathname = window.location.pathname.replace(/\/+$/, '');
+  if (!rawHash && pathname === '/privacy') {
+    return { kind: 'privacy' };
+  }
   if (!rawHash) return { kind: 'hub' };
 
   const [pathPart, queryPart] = rawHash.split('?');
   const params = new URLSearchParams(queryPart ?? '');
   const seed = params.get('seed') ?? undefined;
+
+  if (pathPart === 'privacy') {
+    return { kind: 'privacy' };
+  }
 
   if (isCategoryId(pathPart)) {
     return { kind: 'higher-lower', categoryId: pathPart };
@@ -222,6 +235,10 @@ export default function App() {
     [navigateHash]
   );
 
+  const handleOpenPrivacy = useCallback(() => {
+    navigateHash('#privacy', { kind: 'privacy' });
+  }, [navigateHash]);
+
   const handleScoreUpdate = useCallback(
     (score: number) => {
       if (route.kind !== 'higher-lower') return;
@@ -250,8 +267,10 @@ export default function App() {
       if (pushedInAppRef.current) {
         pushedInAppRef.current = false;
         window.history.back();
-      } else if (window.location.hash) {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      } else if (window.location.hash || window.location.pathname === '/privacy') {
+        const targetPath =
+          window.location.pathname === '/privacy' ? '/' : window.location.pathname;
+        window.history.replaceState(null, '', targetPath + window.location.search);
       }
     } catch {
       // Ignore
@@ -337,6 +356,14 @@ export default function App() {
     );
   }
 
+  if (route.kind === 'privacy') {
+    return (
+      <Suspense fallback={<LoadingFallback />}>
+        <PrivacyPolicyPage onBackToMenu={handleBackToMenu} />
+      </Suspense>
+    );
+  }
+
   return (
     <CategoryHub
       highScores={highScores}
@@ -347,6 +374,7 @@ export default function App() {
       onSelectKnowledgeGame={handleSelectKnowledgeGame}
       onOpenParty={handleOpenParty}
       onLaunchLocalParty={handleLaunchLocalParty}
+      onOpenPrivacy={handleOpenPrivacy}
     />
   );
 }

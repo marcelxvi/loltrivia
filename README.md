@@ -69,6 +69,15 @@ Because room state lives in memory with zero external database/Redis dependencie
 - `--timeout=3600` (60-minute WebSocket sessions)
 - **Server-side idle watchdog**: Inactive party rooms warn players and automatically disband + close WebSockets (`4001`) after 15 minutes (10 minutes for solo lobbies) so Cloud Run scales back to zero.
 
+### Cloudflare Caching & Privacy Configuration
+
+- **Privacy contact:** Before deploying, update `PRIVACY_CONTROLLER.contactEmail` in `src/components/PrivacyPolicyPage.tsx` (currently `privacy@leagueparty.com`). Fonts are self-hosted via `@fontsource/*`, so no Google Fonts requests leave the visitor's browser.
+- **Recommended free Cloudflare settings:**
+  - **SSL/TLS → Overview:** `Full (strict)`
+  - **SSL/TLS → Edge Certificates:** `Always Use HTTPS` = **On**
+  - **Caching → Tiered Cache:** `Smart Tiered Cache` = **On** (free; reduces origin hits to Cloud Run `europe-west1`). *Cache Reserve is unnecessary here given the ~5 MB total static bundle.*
+- **Optional free HTML Cache Rule:** Cloudflare does not cache HTML by default. To let solo visitors load `/` from the edge without waking Cloud Run (`min-instances=0`), add a Cache Rule matching `(http.request.uri.path eq "/")` with **Eligible for cache** and a short Edge TTL (e.g., 10 minutes), leaving `/ws` and `/healthz` untouched.
+
 ## Updating Patch Data
 
 ```bash

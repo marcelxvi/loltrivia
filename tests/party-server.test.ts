@@ -427,6 +427,8 @@ describe('Party HTTP + WebSocket Server', () => {
     const presentRes = await fetch(`http://127.0.0.1:${port}/audio/bgm.mp3`);
     expect(presentRes.status).toBe(200);
     expect(presentRes.headers.get('content-type')).toBe('audio/mpeg');
+    expect(presentRes.headers.get('cache-control')).toBe('public, max-age=604800');
+    expect(presentRes.headers.get('etag')).toBeTruthy();
     expect(presentRes.headers.get('accept-ranges')).toBe('bytes');
 
     const rangeRes = await fetch(`http://127.0.0.1:${port}/audio/bgm.mp3`, {
@@ -435,6 +437,50 @@ describe('Party HTTP + WebSocket Server', () => {
     expect(rangeRes.status).toBe(206);
     expect(rangeRes.headers.get('content-range')).toBe('bytes 0-2/7');
     expect(await rangeRes.text()).toBe('ID3');
+  });
+
+  it('serves /privacy SPA fallback with ETag/304 and sets Content-Length on gzipped /assets/*', async () => {
+    const { port } = await bootTestServer();
+    const distDir = tempDirs[tempDirs.length - 1];
+
+    await fs.mkdir(path.join(distDir, 'assets'), { recursive: true });
+    await fs.writeFile(
+      path.join(distDir, 'assets', 'app.js'),
+      'console.log("leagueparty");\n'.repeat(120)
+    );
+
+    const privacyRes = await fetch(`http://127.0.0.1:${port}/privacy`);
+    expect(privacyRes.status).toBe(200);
+    expect(privacyRes.headers.get('content-type')).toContain('text/html');
+    expect(privacyRes.headers.get('cache-control')).toBe('no-cache');
+    const etag = privacyRes.headers.get('etag');
+    expect(etag).toBeTruthy();
+
+    const notModifiedRes = await fetch(`http://127.0.0.1:${port}/`, {
+      headers: { 'If-None-Match': etag! },
+    });
+    expect(notModifiedRes.status).toBe(304);
+
+    const assetHeaders = await new Promise<http.IncomingHttpHeaders>((resolve, reject) => {
+      const req = http.request(
+        {
+          host: '127.0.0.1',
+          port,
+          path: '/assets/app.js',
+          method: 'GET',
+          headers: { 'Accept-Encoding': 'gzip' },
+        },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve(res.headers));
+        }
+      );
+      req.on('error', reject);
+      req.end();
+    });
+    expect(assetHeaders['cache-control']).toBe('public, max-age=31536000, immutable');
+    expect(assetHeaders['content-encoding']).toBe('gzip');
+    expect(Number(assetHeaders['content-length'])).toBeGreaterThan(0);
   });
 
   it('runs Rift Sketch with stroke streaming, masked words, and close/exact guess privacy', async () => {

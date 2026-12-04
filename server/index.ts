@@ -157,11 +157,32 @@ export function createAppServer(options: AppServerOptions = {}): AppServerHandle
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
     const isHashedAsset = decodedPath.startsWith('/assets/');
+    const isAudioAsset = decodedPath.startsWith('/audio/');
+    const etag = `W/"${stat.size}-${Math.trunc(stat.mtimeMs)}"`;
     res.setHeader('Content-Type', contentType);
     res.setHeader(
       'Cache-Control',
-      isHashedAsset ? 'public, max-age=31536000, immutable' : 'no-cache'
+      isHashedAsset
+        ? 'public, max-age=31536000, immutable'
+        : isAudioAsset
+          ? 'public, max-age=604800'
+          : 'no-cache'
     );
+    res.setHeader('ETag', etag);
+
+    const ifNoneMatch = req.headers['if-none-match'];
+    if (
+      !req.headers.range &&
+      typeof ifNoneMatch === 'string' &&
+      ifNoneMatch
+        .split(',')
+        .map((tag) => tag.trim())
+        .includes(etag)
+    ) {
+      res.writeHead(304);
+      res.end();
+      return;
+    }
 
     const body = await fs.readFile(filePath);
     const acceptEncoding = String(req.headers['accept-encoding'] || '');
@@ -173,6 +194,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerHandle
       const zipped = zlib.gzipSync(body);
       res.setHeader('Content-Encoding', 'gzip');
       res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Length', String(zipped.length));
       res.writeHead(200);
       res.end(method === 'HEAD' ? undefined : zipped);
       return;

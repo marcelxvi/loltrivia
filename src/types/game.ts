@@ -148,4 +148,5 @@ export type AppRoute =
   | { kind: 'higher-lower'; categoryId: CategoryId }
   | { kind: 'knowledge'; gameId: KnowledgeGameId; seed?: string }
   | { kind: 'party'; roomCode?: string }
-  | { kind: 'party-local'; gameId: 'imposter' | 'wavelength' };
+  | { kind: 'party-local'; gameId: 'imposter' | 'wavelength' }
+  | { kind: 'privacy' };

@@ -44,6 +44,7 @@ interface CategoryHubProps {
   onSelectKnowledgeGame: (id: KnowledgeGameId) => void;
   onOpenParty: (roomCode?: string) => void;
   onLaunchLocalParty: (id: 'imposter' | 'wavelength') => void;
+  onOpenPrivacy: () => void;
 }
 
 type HubFilter = 'all' | 'higher-lower' | 'knowledge' | 'party';
@@ -82,6 +83,7 @@ export function CategoryHub({
   onSelectKnowledgeGame,
   onOpenParty,
   onLaunchLocalParty,
+  onOpenPrivacy,
 }: CategoryHubProps) {
   const [filter, setFilter] = useState<HubFilter>('all');
   const [quickCode, setQuickCode] = useState('');
@@ -542,10 +544,22 @@ export function CategoryHub({
             </a>
             .
           </p>
-          <p>
-            LeagueParty isn&apos;t endorsed by Riot Games and doesn&apos;t reflect the views or
-            opinions of Riot Games.
-          </p>
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 sm:justify-end">
+            <a
+              href="#privacy"
+              onClick={(e) => {
+                e.preventDefault();
+                onOpenPrivacy();
+              }}
+              className="text-[#C89B3C]/85 underline decoration-[#C89B3C]/35 underline-offset-2 transition hover:text-[#F0E6D2]"
+            >
+              Privacy Policy
+            </a>
+            <p>
+              LeagueParty isn&apos;t endorsed by Riot Games and doesn&apos;t reflect the views or
+              opinions of Riot Games.
+            </p>
+          </div>
         </footer>
       </div>
     </div>
