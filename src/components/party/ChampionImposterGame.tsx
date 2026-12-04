@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Eye, EyeOff, HelpCircle, RotateCcw, Send, ShieldAlert, Trophy, Users, Vote } from 'lucide-react';
+import { Check, Eye, EyeOff, HelpCircle, RotateCcw, Send, ShieldAlert, Trophy, Users, Vote, X } from 'lucide-react';
 import { useBackgroundMusic } from '../../lib/bgm';
 import { CHAMPIONS, getChampionById } from '../../lib/datasets';
 import { getChampionIconUrl } from '../../lib/ddragon';
+import { buildImposterRoundSummary } from '../../lib/imposterSummary';
 import {
   playLockInSound,
   playPhaseStartSound,
@@ -66,9 +67,10 @@ function OnlineImposter({
 
   const playerMap = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   const myChamp = view.myChampionId ? getChampionById(view.myChampionId) : null;
-  const secretChamp = view.secretChampionId
-    ? getChampionById(view.secretChampionId)
-    : null;
+  const roundSummary = useMemo(
+    () => (view.phase === 'ROUND_RESULT' ? buildImposterRoundSummary(view, players) : null),
+    [view, players]
+  );
 
   const isMyTurn = view.activeTurnPlayerId === myPlayerId;
   const hasVoted = view.votedPlayerIds.includes(myPlayerId);
@@ -410,74 +412,164 @@ function OnlineImposter({
       )}
 
       {/* Round Result */}
-      {view.phase === 'ROUND_RESULT' && (
+      {view.phase === 'ROUND_RESULT' && roundSummary && (
         <div className="rounded-2xl border border-[#C89B3C]/45 bg-[#091428]/95 p-6 text-center">
-          {view.roundTwist === 'all-imposters' ? (
-            <div className="space-y-1.5">
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-purple-300">
-                Plot Twist · Chaos Round!
-              </p>
-              <h3 className="font-[var(--font-display)] text-xl font-extrabold text-[#F0E6D2]">
-                EVERYONE WAS AN IMPOSTER!
-              </h3>
-              <p className="text-xs text-[#C8C3B8]">
-                Nobody had the secret champion — pure bluffing chaos!
-              </p>
-            </div>
-          ) : view.roundTwist === 'no-imposters' ? (
-            <div className="space-y-1.5">
-              <p
-                className={`text-xs font-bold uppercase tracking-[0.18em] ${
-                  view.winner === 'crew' ? 'text-emerald-400' : 'text-amber-300'
-                }`}
-              >
-                Plot Twist · Zero Imposters!
-              </p>
-              <h3 className="font-[var(--font-display)] text-xl font-extrabold text-[#F0E6D2]">
-                NOBODY WAS THE IMPOSTER!
-              </h3>
-              <p className="text-xs text-[#C8C3B8]">
-                {view.winner === 'crew'
-                  ? 'Crew saw through the paranoia and voted No Imposter! (+100 each)'
-                  : 'Paranoia won — everyone actually had the exact same champion!'}
-              </p>
-            </div>
-          ) : (
+          <div className="space-y-1.5">
             <p
               className={`text-xs font-bold uppercase tracking-[0.18em] ${
-                view.winner === 'crew' ? 'text-emerald-400' : 'text-red-400'
+                view.roundTwist === 'all-imposters'
+                  ? 'text-purple-300'
+                  : roundSummary.tone === 'crew'
+                    ? 'text-emerald-400'
+                    : roundSummary.tone === 'chaos'
+                      ? 'text-amber-300'
+                      : 'text-red-400'
               }`}
             >
-              {view.winner === 'crew' ? 'Crew Victory!' : 'Imposter Victory!'}
+              {roundSummary.badge}
             </p>
+            <h3 className="font-[var(--font-display)] text-xl font-extrabold text-[#F0E6D2] sm:text-2xl">
+              {roundSummary.headline}
+            </h3>
+            <p className="text-xs text-[#C8C3B8]">{roundSummary.subtitle}</p>
+          </div>
+
+          {roundSummary.actualChampion && roundSummary.guessedChampion ? (
+            <div className="mt-5 grid grid-cols-1 gap-3 text-left sm:grid-cols-2">
+              <div className="rounded-xl border border-[#C89B3C]/50 bg-[#010A13]/85 p-3.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#C89B3C]">
+                  Actual Champion
+                </p>
+                <div className="mt-2.5 flex items-center gap-3">
+                  <img
+                    src={getChampionIconUrl(roundSummary.actualChampion.id)}
+                    alt={roundSummary.actualChampion.name}
+                    className="h-12 w-12 shrink-0 rounded-xl border-2 border-[#C89B3C] object-cover"
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate font-[var(--font-display)] text-lg font-bold text-[#F0E6D2]">
+                      {roundSummary.actualChampion.name}
+                    </p>
+                    <p className="truncate text-xs text-[#A09B8C]">
+                      {roundSummary.actualChampion.positions.join(' / ')} ·{' '}
+                      {roundSummary.actualChampion.region}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                className={`rounded-xl border p-3.5 ${
+                  roundSummary.guessOutcome === 'match'
+                    ? 'border-red-500/50 bg-red-500/10'
+                    : 'border-white/15 bg-[#010A13]/80'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="truncate text-[11px] font-bold uppercase tracking-wider text-[#A09B8C]">
+                    {roundSummary.guesserName
+                      ? `${roundSummary.guesserName}'s Guess`
+                      : "Imposter's Guess"}
+                  </p>
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                      roundSummary.guessOutcome === 'match'
+                        ? 'border-red-400/50 bg-red-500/20 text-red-200'
+                        : 'border-rose-400/40 bg-rose-500/15 text-rose-200'
+                    }`}
+                  >
+                    {roundSummary.guessOutcome === 'match' ? (
+                      <>
+                        <Check className="h-3 w-3" /> Exact Match
+                      </>
+                    ) : (
+                      <>
+                        <X className="h-3 w-3" /> Wrong Guess
+                      </>
+                    )}
+                  </span>
+                </div>
+                <div className="mt-2.5 flex items-center gap-3">
+                  <img
+                    src={getChampionIconUrl(roundSummary.guessedChampion.id)}
+                    alt={roundSummary.guessedChampion.name}
+                    className={`h-12 w-12 shrink-0 rounded-xl border-2 object-cover ${
+                      roundSummary.guessOutcome === 'match'
+                        ? 'border-red-400'
+                        : 'border-white/25'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate font-[var(--font-display)] text-lg font-bold text-[#F0E6D2]">
+                      {roundSummary.guessedChampion.name}
+                    </p>
+                    <p className="truncate text-xs text-[#A09B8C]">
+                      {roundSummary.guessedChampion.positions.join(' / ')} ·{' '}
+                      {roundSummary.guessedChampion.region}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            roundSummary.actualChampion && (
+              <div className="mx-auto mt-5 flex max-w-sm items-center justify-center gap-3 rounded-xl border border-[#C89B3C]/45 bg-[#010A13]/85 p-3.5 text-left">
+                <img
+                  src={getChampionIconUrl(roundSummary.actualChampion.id)}
+                  alt={roundSummary.actualChampion.name}
+                  className="h-14 w-14 shrink-0 rounded-xl border-2 border-[#C89B3C] object-cover"
+                />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#C89B3C]">
+                    Actual Champion
+                  </p>
+                  <p className="truncate font-[var(--font-display)] text-2xl font-bold text-[#F0E6D2]">
+                    {roundSummary.actualChampion.name}
+                  </p>
+                  <p className="truncate text-xs text-[#A09B8C]">
+                    {roundSummary.actualChampion.positions.join(' / ')} ·{' '}
+                    {roundSummary.actualChampion.region}
+                  </p>
+                </div>
+              </div>
+            )
           )}
 
-          {secretChamp && (
-            <div className="mt-4 flex items-center justify-center gap-3">
-              <img
-                src={getChampionIconUrl(secretChamp.id)}
-                alt={secretChamp.name}
-                className="h-14 w-14 rounded-xl border-2 border-[#C89B3C] object-cover"
-              />
-              <div className="text-left">
-                <p className="text-xs text-[#A09B8C]">Secret Champion</p>
-                <p className="font-[var(--font-display)] text-2xl font-bold text-[#F0E6D2]">
-                  {secretChamp.name}
-                </p>
-              </div>
+          {view.roundTwist !== 'all-imposters' && roundSummary.imposterNames.length > 0 && (
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              {roundSummary.imposterNames.map((name, idx) => (
+                <span
+                  key={`${name}-${idx}`}
+                  className="rounded-full border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-bold text-red-200"
+                >
+                  Imposter: {name}
+                </span>
+              ))}
             </div>
           )}
 
-          {view.roundTwist !== 'all-imposters' && (view.imposterIds?.length ?? 0) > 0 && (
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              {(view.imposterIds ?? []).map((id) => (
-                <span
-                  key={id}
-                  className="rounded-full border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-bold text-red-200"
-                >
-                  Imposter: {playerMap.get(id)?.nickname}
-                </span>
-              ))}
+          {roundSummary.votes.length > 0 && (
+            <div className="mt-4 rounded-xl border border-white/10 bg-[#010A13]/60 px-3.5 py-2.5">
+              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-[#A09B8C]">
+                Votes
+              </p>
+              <div className="flex flex-wrap justify-center gap-1.5">
+                {roundSummary.votes.map((v, idx) => (
+                  <span
+                    key={`${v.voterName}-${idx}`}
+                    className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-[#C8C3B8]"
+                  >
+                    <strong className="text-[#F0E6D2]">{v.voterName}</strong> →{' '}
+                    <span
+                      className={
+                        v.votedNoImposter ? 'font-semibold text-[#0AC8B9]' : 'text-[#F0E6D2]'
+                      }
+                    >
+                      {v.targetLabel}
+                    </span>
+                  </span>
+                ))}
+              </div>
             </div>
           )}
 

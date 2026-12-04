@@ -85,6 +85,10 @@ npm run fetch-data
 npm run build-data
 ```
 
+## Versioning
+
+`package.json` (kept in sync with `package-lock.json`) is the single source of truth for the LeagueParty app version in `1.X.X` SemVer format (`1.MINOR.PATCH`): bump `PATCH` for fixes/tweaks and `MINOR` for new features or modes. The header displays `v{APP_VERSION}`, while the League of Legends patch (`DDRAGON_VERSION`) appears in the footer's Data Dragon credit.
+
 ## Disclaimer
 
 LeagueParty isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties, are trademarks or registered trademarks of Riot Games, Inc.

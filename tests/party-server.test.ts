@@ -771,4 +771,99 @@ describe('Party HTTP + WebSocket Server', () => {
     expect(allImpResult.winner).toBe('chaos');
     expect(allImpResult.imposterIds).toHaveLength(3);
   });
+
+  it('reveals imposter last-chance guess and actual champion to all players, rejects invalid champId, and resets on NEXT_ROUND', () => {
+    const players = ['p1', 'p2', 'p3'];
+
+    const setupCaughtImposterEngine = () => {
+      const scores: Record<string, number> = { p1: 0, p2: 0, p3: 0 };
+      const rolls = [0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0];
+      let idx = 0;
+      const engine = new ImposterEngine(
+        {
+          ...DEFAULT_ROOM_SETTINGS,
+          imposterClueRounds: 1,
+          imposterAllowLastGuess: true,
+          imposterTwistRounds: false,
+        },
+        {
+          broadcastState: () => {},
+          awardScore: (id, d) => {
+            scores[id] += d;
+          },
+          getPlayerIds: () => players,
+        },
+        () => rolls[idx++ % rolls.length]
+      );
+
+      engine.handleAction('p1', { game: 'imposter', type: 'START_CLUES' }, true);
+      for (const id of engine.getView('p1').turnOrder) {
+        engine.handleAction(id, { game: 'imposter', type: 'SUBMIT_CLUE', clue: 'clue' }, false);
+      }
+      const imposterId = players.find((id) => engine.getView(id).myRole === 'imposter')!;
+      const crewId = players.find((id) => engine.getView(id).myRole === 'crew')!;
+      for (const id of players) {
+        engine.handleAction(
+          id,
+          { game: 'imposter', type: 'CAST_VOTE', targetPlayerId: imposterId },
+          false
+        );
+      }
+      expect(engine.getView(crewId).phase).toBe('IMPOSTER_GUESS');
+      return { engine, scores, imposterId, crewId };
+    };
+
+    // 1. Wrong guess: invalid champId ignored; valid wrong champId -> crew wins & all see guess + actual
+    const wrongRun = setupCaughtImposterEngine();
+    const secretId1 = wrongRun.engine.getView(wrongRun.crewId).myChampionId!;
+    const wrongChampId = secretId1 === 'Ahri' ? 'Jinx' : 'Ahri';
+
+    wrongRun.engine.handleAction(
+      wrongRun.imposterId,
+      { game: 'imposter', type: 'IMPOSTER_GUESS_CHAMP', champId: 'NotARealChamp' },
+      false
+    );
+    expect(wrongRun.engine.getView(wrongRun.crewId).phase).toBe('IMPOSTER_GUESS');
+
+    wrongRun.engine.handleAction(
+      wrongRun.imposterId,
+      { game: 'imposter', type: 'IMPOSTER_GUESS_CHAMP', champId: wrongChampId },
+      false
+    );
+
+    for (const id of players) {
+      const view = wrongRun.engine.getView(id);
+      expect(view.phase).toBe('ROUND_RESULT');
+      expect(view.winner).toBe('crew');
+      expect(view.secretChampionId).toBe(secretId1);
+      expect(view.imposterLastGuessChampId).toBe(wrongChampId);
+      expect(view.imposterGuessByPlayerId).toBe(wrongRun.imposterId);
+    }
+
+    wrongRun.engine.handleAction('p1', { game: 'imposter', type: 'NEXT_ROUND' }, true);
+    const nextView = wrongRun.engine.getView(wrongRun.crewId);
+    expect(nextView.phase).toBe('ROLE_REVEAL');
+    expect(nextView.imposterLastGuessChampId).toBeNull();
+    expect(nextView.imposterGuessByPlayerId).toBeNull();
+
+    // 2. Correct guess: imposter wins +150 & all see matching guess + actual
+    const rightRun = setupCaughtImposterEngine();
+    const secretId2 = rightRun.engine.getView(rightRun.crewId).myChampionId!;
+    rightRun.engine.handleAction(
+      rightRun.imposterId,
+      { game: 'imposter', type: 'IMPOSTER_GUESS_CHAMP', champId: secretId2 },
+      false
+    );
+
+    for (const id of players) {
+      const view = rightRun.engine.getView(id);
+      expect(view.phase).toBe('ROUND_RESULT');
+      expect(view.winner).toBe('imposter');
+      expect(view.secretChampionId).toBe(secretId2);
+      expect(view.imposterLastGuessChampId).toBe(secretId2);
+      expect(view.imposterGuessByPlayerId).toBe(rightRun.imposterId);
+    }
+    expect(rightRun.scores[rightRun.imposterId]).toBe(150);
+    expect(rightRun.scores[rightRun.crewId]).toBe(0);
+  });
 });

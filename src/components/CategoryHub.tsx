@@ -28,6 +28,7 @@ import { prefetchGameDatasets } from '../lib/datasets';
 import { DDRAGON_VERSION, DRAGONTAIL_TARBALL_URL } from '../lib/ddragon';
 import { KNOWLEDGE_GAMES, PARTY_GAMES } from '../lib/hubCatalog';
 import { getRankForScore } from '../lib/ranks';
+import { APP_VERSION } from '../lib/version';
 import type { HighScoreMap, MiniScoreMap } from '../lib/storage';
 import type {
   CategoryId,
@@ -137,7 +138,7 @@ export function CategoryHub({
                   LEAGUEPARTY
                 </span>
                 <span className="rounded-full border border-[#0AC8B9]/35 bg-[#0AC8B9]/10 px-2 py-0.5 font-[var(--font-mono)] text-[11px] font-semibold text-[#0AC8B9]">
-                  Patch {DDRAGON_VERSION}
+                  v{APP_VERSION}
                 </span>
               </div>
               <p className="text-xs text-[#A09B8C]">
@@ -586,7 +587,7 @@ export function CategoryHub({
               rel="noreferrer"
               className="text-[#C89B3C]/85 underline decoration-[#C89B3C]/35 underline-offset-2 transition hover:text-[#F0E6D2]"
             >
-              Data Dragon {DDRAGON_VERSION}
+              Data Dragon (Patch {DDRAGON_VERSION})
             </a>
             .
           </p>

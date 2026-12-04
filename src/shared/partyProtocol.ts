@@ -87,6 +87,7 @@ export interface ImposterView {
   winner: 'crew' | 'imposter' | 'chaos' | null;
   roundTwist: 'normal' | 'all-imposters' | 'no-imposters' | null;
   imposterLastGuessChampId: string | null;
+  imposterGuessByPlayerId: string | null;
 }
 
 // ---------------- Wavelength View & Actions ----------------

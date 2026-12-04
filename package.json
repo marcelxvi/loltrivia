@@ -1,7 +1,7 @@
 {
   "name": "leagueparty",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n web,ws -c cyan,yellow \"vite\" \"tsx watch server/index.ts\"",

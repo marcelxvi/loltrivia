@@ -61,6 +61,7 @@ export class ImposterEngine implements PartyGameEngine {
   private accusedPlayerId: string | null = null;
   private winner: 'crew' | 'imposter' | 'chaos' | null = null;
   private imposterLastGuessChampId: string | null = null;
+  private imposterGuessByPlayerId: string | null = null;
 
   constructor(
     private settings: RoomSettings,
@@ -83,6 +84,7 @@ export class ImposterEngine implements PartyGameEngine {
     this.accusedPlayerId = null;
     this.winner = null;
     this.imposterLastGuessChampId = null;
+    this.imposterGuessByPlayerId = null;
 
     const secret =
       SERVER_CHAMPIONS[Math.floor(this.rng() * SERVER_CHAMPIONS.length)];
@@ -169,6 +171,7 @@ export class ImposterEngine implements PartyGameEngine {
       winner: revealed ? this.winner : null,
       roundTwist: revealed ? this.roundTwist : null,
       imposterLastGuessChampId: revealed ? this.imposterLastGuessChampId : null,
+      imposterGuessByPlayerId: revealed ? this.imposterGuessByPlayerId : null,
     };
   }
 
@@ -253,6 +256,10 @@ export class ImposterEngine implements PartyGameEngine {
       if (playerId !== this.accusedPlayerId && !this.imposterIds.has(playerId)) {
         return;
       }
+      if (!SERVER_CHAMPIONS.some((c) => c.id === action.champId)) {
+        return;
+      }
+      this.imposterGuessByPlayerId = playerId;
       this.imposterLastGuessChampId = action.champId;
       const guessedRight = action.champId === this.secretChampId;
       this.finishRound(guessedRight ? 'imposter' : 'crew');
